@@ -45,9 +45,8 @@ We meet at the [Broadway Club, 77 Broadway, Peterborough PE1 4DA](https://www.go
 
  [Contact us here](contactus.md) or alternatively, message Ben (see contact details below) and we will happy to help. Or simply turn up at the Broadway Club (formerly known as the Conservative Club) on either a Thursday or Sunday - please check the calendar above. 
 
-!!! question "Contact details for Ben Rhodes, Club Secretary"
-    📞 07527 551650<br>
-    📧 bjrhodes_98@yahoo.com
+!!! question "Contact details for Brendan Rooney, Club Secretary"
+    📧 peterboroughchess@gmail.com
     <!-- - **For website queries:** WebMaster@PeterboroughChessClub.org -->
 
 ---
