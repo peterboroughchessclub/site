@@ -9,6 +9,13 @@ The Peterborough Chess Club was [founded in 1893](history.md) and has a long his
 
 ## Venue and meeting times
 
+!!! info "🎄 Christmas Break"
+    **Peterborough Chess Club is taking a break over Christmas and New Year.**
+
+    ♟️ **Our next club meeting will be Thursday 14 January 2027.**
+
+    We wish everyone a Merry Christmas and a Happy New Year!
+    
 We meet at the [Broadway Club, 77 Broadway, Peterborough PE1 4DA](https://www.google.com/maps/dir//Peterborough+Conservative+Club+77+Broadway+Peterborough+PE1+4DA/@52.5789573,-0.2387154,14z/data=!4m8!4m7!1m0!1m5!1m1!1s0x4877f0feb007c765:0xe16bbfc4b2403fcb!2m2!1d-0.2387154!2d52.5789573?entry=ttu). 
 
 
