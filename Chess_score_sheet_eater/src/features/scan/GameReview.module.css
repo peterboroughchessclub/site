@@ -1,0 +1,210 @@
+.start,
+.actions,
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.start {
+  margin-block: 0.5rem;
+}
+
+.start p,
+.hint {
+  color: var(--text-muted);
+  font-size: 0.875rem;
+}
+
+.progress {
+  display: grid;
+  gap: 0.25rem;
+  margin-block: 0.5rem;
+}
+
+.progress progress {
+  width: 100%;
+  accent-color: var(--ink);
+}
+
+.review {
+  container-type: inline-size;
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 0.5rem;
+}
+
+.review[aria-busy='true'] table {
+  opacity: 0.6;
+}
+
+.bar {
+  justify-content: space-between;
+}
+
+.bar label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+}
+
+.bar select {
+  width: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+
+.table th,
+.table td {
+  padding: 0.25rem;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+
+.table th {
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+.table th:first-child {
+  width: 2.75rem;
+  padding-right: 0.5rem;
+  text-align: right;
+}
+
+.move {
+  display: grid;
+  gap: 0.125rem;
+  width: 100%;
+  padding: 0.25rem;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  text-align: left;
+  cursor: pointer;
+}
+
+.move:hover,
+.move[aria-expanded='true'] {
+  border-color: var(--ink);
+}
+
+.doubt {
+  background: var(--ink-wash);
+}
+
+.crop {
+  display: block;
+  width: 100%;
+  border-radius: 2px;
+}
+
+.absent {
+  padding-block: 0.5rem;
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+}
+
+.label {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 0.5rem;
+}
+
+.label span {
+  color: var(--text-muted);
+  font-size: 0.875rem;
+}
+
+.check {
+  /* Keeps the row above it in view. */
+  scroll-margin-top: 6rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  padding: 0.5rem;
+}
+
+/* The board gets the larger share, as soon as there is room beside it for the choices. */
+@container (min-width: 31rem) {
+  .check {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  }
+}
+
+.position {
+  width: 100%;
+  max-width: 30rem;
+  margin: 0;
+}
+
+.position > div {
+  box-shadow: 0 0 0 1px var(--line), 0 2px 10px rgb(0 0 0 / 25%);
+}
+
+.position figcaption {
+  margin-top: 0.5rem;
+  color: var(--text-muted);
+  font-size: 0.875rem;
+}
+
+.evidence {
+  display: grid;
+  gap: 0.625rem;
+  align-content: start;
+}
+
+.unusedTitle {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.unused {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr));
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.unused figure {
+  margin: 0;
+}
+
+.unused figcaption {
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+}
+
+.evidenceCrop {
+  margin: 0;
+}
+
+.evidenceCrop figcaption {
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+}
+
+/* On a phone the moves are below the photo, so the progress stays in sight above the menu. */
+@media (max-width: 52rem) {
+  .progress {
+    position: fixed;
+    inset: auto 1rem calc(5rem + env(safe-area-inset-bottom, 0px));
+    z-index: 5;
+    margin: 0;
+    padding: 0.625rem 0.875rem;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+  }
+}

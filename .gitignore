@@ -1,0 +1,4 @@
+# Made by the build, see .github/workflows/ci.yml
+/docs/Chess_score_sheet_eater/
+/site/
+/.cache/

@@ -1,0 +1,25 @@
+.bar {
+  width: 0.75rem;
+  overflow: hidden;
+  background: #2a3439;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+}
+
+.flipped {
+  rotate: 180deg;
+}
+
+/* Scaling is done by the graphics hardware, so it is cheap to animate. */
+.white {
+  height: 100%;
+  background: #f7faf7;
+  transform-origin: bottom;
+  transition: transform 250ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .white {
+    transition: none;
+  }
+}

@@ -1,0 +1,108 @@
+/*
+ * Design tokens. The palette comes from carbon-copy tournament scoresheets: pale
+ * green paper, thin rules, and moves written in blue ink.
+ */
+:root {
+  color-scheme: light;
+  --paper: #edf2ed;
+  --surface: #fafcfa;
+  --text: #1b2429;
+  --text-muted: #55636a;
+  --line: #c8d5cd;
+  --ink: #23408e;
+  --on-ink: #ffffff;
+  --ink-wash: #e0e6f5;
+  --alert: #a32a1c;
+  --alert-wash: #f8e4e0;
+  --square-light: #e6ece2;
+  --square-dark: #7f9f94;
+  --square-last: rgb(236 190 72 / 55%);
+  --square-selected: rgb(35 64 142 / 45%);
+  --square-target: rgb(22 34 66 / 32%);
+  --arrow: #2f55bd;
+  --radius: 6px;
+
+  font-family: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --paper: #131a1b;
+    --surface: #1b2425;
+    --text: #e3eae6;
+    --text-muted: #9aaaa6;
+    --line: #34413f;
+    --ink: #a5b9f7;
+    --on-ink: #111a33;
+    --ink-wash: #28345a;
+    --alert: #f2a497;
+    --alert-wash: #45231e;
+    --square-light: #c3cfc6;
+    --square-dark: #5c7c72;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--text);
+}
+
+h1,
+h2,
+p {
+  margin: 0;
+}
+
+h1 {
+  font-size: 1.5rem;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+
+h2 {
+  font-size: 1.0625rem;
+  line-height: 1.35;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+input,
+select,
+textarea {
+  width: 100%;
+  padding: 0.5rem 0.625rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

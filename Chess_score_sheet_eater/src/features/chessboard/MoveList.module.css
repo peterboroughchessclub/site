@@ -1,0 +1,91 @@
+.scroller {
+  overflow-y: auto;
+  min-height: 8rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.sheet {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-variant-numeric: tabular-nums;
+}
+
+.sheet th,
+.sheet td {
+  padding: 0;
+  height: 2.25rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.sheet th + th,
+.sheet th + td,
+.sheet td + td {
+  border-left: 1px solid var(--line);
+}
+
+.sheet thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--paper);
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-align: left;
+  padding: 0 0.75rem;
+}
+
+.sheet th:first-child {
+  width: 3.25rem;
+  padding: 0 0.625rem;
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  text-align: right;
+}
+
+.sheet button {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 2.25rem;
+  padding: 0 0.75rem;
+  background: none;
+  border: 0;
+  color: var(--ink);
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sheet button:hover {
+  background: var(--ink-wash);
+}
+
+.sheet button:focus-visible {
+  outline-offset: -2px;
+}
+
+.sheet button[aria-current] {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+
+.empty {
+  padding: 1.25rem 0.875rem;
+  color: var(--text-muted);
+}
+
+.doubt {
+  display: inline-block;
+  min-width: 1.25rem;
+  margin-left: 0.5rem;
+  border-radius: 999px;
+  background: var(--square-last);
+  color: var(--text);
+  font-size: 0.8125rem;
+  text-align: center;
+}

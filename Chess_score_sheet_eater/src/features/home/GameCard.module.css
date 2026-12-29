@@ -1,0 +1,77 @@
+.card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.75rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.card:hover {
+  border-color: var(--ink);
+}
+
+.thumbnail {
+  flex: none;
+  width: 7.5rem;
+  border-radius: 3px;
+  overflow: hidden;
+  /* The pieces are inline SVGs; text line height would push them down at this size. */
+  line-height: 0;
+}
+
+.text {
+  min-width: 0;
+}
+
+.text p {
+  color: var(--text-muted);
+  font-size: 0.9375rem;
+}
+
+.open {
+  padding: 0;
+  background: none;
+  border: 0;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.open::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+
+.open:focus-visible {
+  outline: none;
+}
+
+.open:focus-visible::after {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+  border-radius: var(--radius);
+}
+
+/* Above the button that covers the card. */
+.delete {
+  position: relative;
+  z-index: 2;
+  margin: 0.25rem 0 0 -0.5rem;
+  padding: 0.25rem 0.5rem;
+  background: none;
+  border: 0;
+  border-radius: var(--radius);
+  color: var(--text-muted);
+  font-size: 0.875rem;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.delete:hover {
+  color: var(--alert);
+}

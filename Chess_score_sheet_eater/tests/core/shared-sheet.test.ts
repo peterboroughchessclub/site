@@ -1,0 +1,75 @@
+import { describe, expect, it } from 'vitest';
+import { FORMS, UNIT_SQUARE, type Quad } from '../../src/core/scoresheet/layout';
+import { describeSheet, packSheet, sharedArea, unpackSheet } from '../../src/core/scoresheet/shared-sheet';
+
+const [form] = FORMS;
+const id = '0123456789abcdef0123456789abcdef';
+
+function description(writer: string | null = id) {
+  const move = (san: string, cell: number | null, matchesInk = true) => ({
+    san,
+    cells: [cell],
+    probability: 1,
+    alternatives: [],
+    matchesInk,
+  });
+  return describeSheet({
+    id,
+    savedOn: '2026-12-29',
+    form: form.id,
+    box: { x: 0, y: 0.2, width: 1, height: 0.7 },
+    corners: [UNIT_SQUARE, UNIT_SQUARE, UNIT_SQUARE],
+    notation: 'algebraic',
+    moves: [move('e4', 0), move('e5', null), move('Nf3', 1, false)],
+    sheet: 0,
+    cells: [
+      { number: 1, side: 'white' },
+      { number: 1, side: 'black' },
+    ],
+    writer,
+  });
+}
+
+const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 10, 1, 2]);
+const pack = async (sheet: object) =>
+  new Uint8Array(await packSheet(sheet as ReturnType<typeof description>, jpeg).arrayBuffer());
+
+describe('a verified sheet', () => {
+  it('says which move is in which cell', () => {
+    expect(description()).toMatchObject({ cells: { '1w': 0, '1b': 2 }, unlike: ['1b'], permission: 'own' });
+    expect(description(null)).toMatchObject({ writer: null, permission: 'given' });
+  });
+
+  it('comes out of the file as it went in', async () => {
+    expect(unpackSheet(await pack(description()))).toEqual({ sheet: description(), photo: jpeg });
+  });
+
+  it('keeps nothing that does not belong, and refuses what does not fit', async () => {
+    const unpacked = unpackSheet(await pack({ ...description(), name: 'Anna' }));
+    expect(unpacked?.sheet).toEqual(description());
+    const wrong = [{ id: '../x' }, { moves: ['<script>'] }, { cells: { '1w': 9 } }, { corners: [] }, { box: { x: 0, y: 0, width: 0.001, height: 1 } }, { writer: 'Anna' }];
+    for (const change of wrong) expect(unpackSheet(await pack({ ...description(), ...change }))).toBeNull();
+    expect(unpackSheet(new Uint8Array(jpeg))).toBeNull();
+  });
+
+  it('shows the grid, and little above it, where the names are', () => {
+    const block = (left: number) => {
+      const corners: Quad = [
+        { x: left, y: 0.3 },
+        { x: left + 0.2, y: 0.3 },
+        { x: left + 0.2, y: 0.9 },
+        { x: left, y: 0.9 },
+      ];
+      const nodes = Array.from({ length: 21 }, (_, row) => [
+        { x: left, y: 0.3 + row * 0.03 },
+        { x: left + 0.2, y: 0.3 + row * 0.03 },
+      ]);
+      return { corners, nodes };
+    };
+    const { box } = sharedArea(form, [block(0.1), block(0.35), block(0.6)]);
+    expect(box.y).toBeCloseTo(0.294);
+    expect(box.x).toBeCloseTo(0.08);
+    expect(box.width).toBeCloseTo(0.74);
+    expect(box.y + box.height).toBeCloseTo(0.909);
+  });
+});

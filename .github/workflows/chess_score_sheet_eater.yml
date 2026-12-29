@@ -1,0 +1,26 @@
+name: Chess_score_sheet_eater tests
+# Only for changes to the app, so that writing news for the website never waits for it.
+on:
+  push:
+    paths: ["Chess_score_sheet_eater/**", ".github/workflows/chess_score_sheet_eater.yml"]
+  pull_request:
+    paths: ["Chess_score_sheet_eater/**", ".github/workflows/chess_score_sheet_eater.yml"]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Chess_score_sheet_eater
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: Chess_score_sheet_eater/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test

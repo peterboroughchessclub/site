@@ -1,0 +1,117 @@
+/**
+ * The printed headers the scanner knows, for finding the players' names above the moves.
+ *
+ * Forms with the same grid come with different headers, so each is recognised by a small
+ * picture of its printed labels. Units are those of `HEADER`: the grid is 300 wide, and the
+ * header ends at its top.
+ */
+import type { GrayImage } from './image';
+
+export interface Box {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+export interface Header {
+  readonly id: string;
+  /** Where the label is expected, and what it looks like. */
+  readonly label: Box;
+  readonly picture: GrayImage;
+  /** Where the names are, if the label is exactly in its place. */
+  readonly white: Box;
+  readonly black: Box;
+}
+
+/** The space above the grid that is searched. On paper, `gridHeight` is as long as the grid. */
+export const HEADER = { width: 300, height: 120, gridHeight: 400 };
+
+/** How far a print or a crooked photo may move the label. */
+const REACH = 20;
+/** On real sheets the right label scored above 0.47, and a wrong one below 0.43. */
+const MIN_LIKENESS = 0.45;
+
+function box(x: number, y: number, right: number, bottom: number): Box {
+  return { x, y, width: right - x, height: bottom - y };
+}
+
+function header(id: string, label: Box, white: Box, black: Box, pixels: string): Header {
+  const data = Uint8Array.from(atob(pixels), (char) => char.charCodeAt(0));
+  return { id, label, white, black, picture: { width: label.width, height: label.height, data } };
+}
+
+/** Where the names are in this picture of `HEADER` size, or null for an unknown header. */
+export function findNames(
+  above: GrayImage,
+  headers: readonly Header[] = HEADERS,
+): { readonly white: Box; readonly black: Box } | null {
+  let best = { likeness: MIN_LIKENESS, names: null as { white: Box; black: Box } | null };
+  for (const { label, picture, white, black } of headers) {
+    for (let dy = -REACH; dy <= REACH; dy++) {
+      for (let dx = -REACH; dx <= REACH; dx++) {
+        const likeness = likenessAt(above, picture, label.x + dx, label.y + dy);
+        if (likeness <= best.likeness) continue;
+        const moved = (own: Box) => ({ ...own, x: own.x + dx, y: own.y + dy });
+        best = { likeness, names: { white: moved(white), black: moved(black) } };
+      }
+    }
+  }
+  return best.names;
+}
+
+/** The correlation of a small picture with a part of a larger one: 1 is identical, 0 unrelated. */
+function likenessAt(image: GrayImage, { width, height, data }: GrayImage, left: number, top: number): number {
+  if (left < 0 || top < 0 || left + width > image.width || top + height > image.height) return 0;
+  const count = width * height;
+  let [a, b, aa, bb, ab] = [0, 0, 0, 0, 0];
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const own = data[y * width + x] ?? 0;
+      const other = image.data[(top + y) * image.width + left + x] ?? 0;
+      a += own;
+      b += other;
+      aa += own * own;
+      bb += other * other;
+      ab += own * other;
+    }
+  }
+  const spread = (aa - (a * a) / count) * (bb - (b * b) / count);
+  return spread > 0 ? (ab - (a * b) / count) / Math.sqrt(spread) : 0;
+}
+
+/** Greyscale pixels, in base64. They show print only, no handwriting. */
+export const HEADERS: readonly Header[] = [
+  // The sun: the labels stand in a circle on the left.
+  header(
+    'sun',
+    box(14, 44, 86, 94),
+    box(89, 38, 178, 69),
+    box(89, 66, 178, 99),
+    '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',
+  ),
+  // The staff and the feather: the labels are in the middle.
+  header(
+    'scroll',
+    box(120, 34, 180, 86),
+    box(181, 27, 270, 59),
+    box(181, 53, 270, 95),
+    'sLi7r72/v8C/vbS+wL+4wcPEwrzDucLFxcO5xMbDwL/BvLy2uK66psbHxsTExMTDw8LExMPDwsPCwcLBt8DDt8XHxsfFw7jGxcLAxcfFxMTFxMbHxb3AxsXCusO4qr24t6y2pcXIxcTExcTEw8TDw8LBwsLCwsHCu73EuMPHx8jGwrzGxcHCxcbCwcPFxsbHwrrGxsPAwr2ssb+4sqero8bHxsXExMPFxcTGxcLDw8PBwsPCwrq+ucLIxsbGv73HxLvExMK7t8LFxMTCvMLGxb/AxLWiv7q4rZWYqMfFxcXFxcPCw8PDw8PExMLDwsLCv7+2tsHEw8TEub7BwbjEurW0q8HBuLm6u8W/ubjGxK2wt6+xmo2Kp8PHxcXFwLu6uru8v8PEw8PBwsPCuLW4tb24tMDFtLayvr/BpZCwqcS4oKO4xcOworjHxKGfo5igfIN5mL3Gw8S+r6isrqyut8DCwsLDwsLBo4+2urWGhbfDsoyNtsPGiU2ruMe0aXbCxcWSYK3FxZ9qc29jUGNZdrvExcGof4SZn5OMosHCw8LBwsLCjVGqvaxBS6vCt1l+u8PHlEqow8a8YXjIxsORQaq8wqx/h4dWX3t1h77ExbdlYaO5uq6OlsTCwsLCw8LBp1CjwLFASKW7t1ieusXHmFGpwcS8ZH/IxcGeRKWsv76kq6ZagqCTscHEwps8j8HDxMO1rMPDxMLCw8LCsVybwa5PXZe4ql63u8XGnViyubaqWIvIw7+nS6GhwMS1qKxXkqqgxsTEvmtWscDAwLy6vMPDw8HAwsLDvXGHvpxwfYe7l3PDwsXCmlKfnZeKT4/EwsWuTZ6bt723obBSobOpxsXGvVVksre2sqqpvMTDxLu8wcPDx4l8uoWRnna9iJDCxca7lkpzcWxtTIzAv8auS6OgpbO2n7RPoa60xcbFvVVioammm4iPwMTFv6u0wcPDyaFttHiqrnW6dau5yMO8lFWLkZieZoO8wsGtRJixpLa2prlLmqbAxcbGvllgn6aelIeuxMTEvIivwcTCxrNnp3i7sHGua7a+xsG3oFyys8DBcnvCwbilQpu0wMOyr7k7k5/GxMXFxG9utcG9ubfCw8PEwJm6wsTDw7thmnrBt22dcsHDw7q7rVWzv8bEcnnDvLCaPaXCxsGusqo5gKTIxMbExY5nrb/DwsLCwsPDxL3BwsPCwbthdn7AvHh4fMPFwLG+r0qrxsXAa3TEsruTOKXGxLqtto1BbrTExcbGxa91l7e9wb+8uL/Ew76+xMTDxLt3UJTEuoZVlrvFv6+4pkawxcS3a3LFv7SGOZzFwLGqv4E8d8DDw8TExMOkiKWwtLSnn8HEwrG0wcLBxcKNU6bCuo1hqbvDvru7m1qwxcOza3zCvqmLU6DCubCrs41EiMXExcTExMS9oZOgpJyFiMLEvZOtwsLBw8WZb7LCv5x8t8K6tsHAnISyw8G6h47AvK6ZgqW6tq66o5FunsXFxcTExMPBwbCcmZKOpsbGuom0xMPCvcOrora9wrSmvcW7sMC+tLW+wr+/rKS4urezr7K4ubC7oKmTusXFxMXEw8PCw8K+vLq9wcPFwrW/w8PBu8C8v7e7xsTAucW5vL+6w8XBwsS7q66xsbS3try+vLemrbKdxcXGxcXGxMTGxMPDw8LDw8TEwsPCwsPCt7nFw7S6x8bEvMW8v7nAxcO/w8Sypr2/vby8wcXAsbiTtai6xsXExMbFxcTEw8XExMTFxMTDw8LCw8LBur3FwrC8xcbEwcPCvrnDw7+4w8SruMG9wMG+wsK6r6uPqKLHxsXExMbHxcXHxMXExMTEw8TExMPDxMLBtsLDvqa8w8TBwsO+tb7Avbm8wMG3v76zuL2xv8GyuZSfmLTGxsTFxcbGxcXFxMTExMTEw8TFxMPCxMLBuMDAuJ26wr+2wb62tb28uLa8vL28u72ut7uuv7i0r5OdnMTGxMXFxMbGxcXFxsPFxcPExMTDxMPDw8HCsbu8q6G1v7y2v7qzvb28ur7BwsTAwcS/xsS8vrG8nJ6WrMfGxMXFxMbFxMXEw8TDxMPFxMTEw8LDwsLBtMHDtq/Bx8HAwry/xsO+xMTGxcS8usPGxsXBt7ewqKOYwcbGxsXFxMTFxMXFxcTEw8TExMPEwsPDw8HAwMbFu8DIx8XDwLrFxsK7xsXGxb2yrb/FxcK7sLmkvaGzx8XHx8XFxcXExMXExMTEw8PDxcTDxMPEw8LBwcXDtsfGxL7CucLDxMPDxsXEwbSur7nGw72yuqGytqbEx8fFx8XGxcbFxsTEw8TDw8XExMTDw8LDwsPBv8jDucbGwbvAu8bDwMXGx8TBu6m1s77Gwre1rZeyqLrGxsbExsXDxcPGxcTFw8TExMPDxMPExMPDwsPBucfAvsfGv7u6w8bDu8fJx8O8r7exvcXCurSymJ+gr8bHxsbFxcXExMXFxcbExcTEw8LExMPDxMPDwsPDtsa6wcbEvL3BxcTCwsfFxL6yqcG9xcO4rbSam56iwcfFxsXFwsLBwcHDxMXDw8LCxMLBwMPExMTDwsLBvsS5w8PAt7nFxsHBx8O+w7ypqsDFw7qor52PmZGwxMfHxsO8ubm5uLrAw8XEvbjDxb+4u8HFxMLCwsHCxsO3ubSxqLa7wr/Fx7Wrt7+zsMHDva2ak3t9e4uqvcfHxLiooaSmp6a0w8TAoaLBw7SdsMLEw8TCwsPDwb+2loufnKCovsTIxZVpob/CwsK8s69mZ2VMcZedwMfIv6N2h6OomYSkxMO+c3nEvZZ4sMTDwcPCw8LDurrBfmSpsox6rcjJxIdKmsDDwb61tapwhnRKiry9xsbGump2s8HAvKCexsXAcHnDtIKrxMPEwsPCwsTDt7jJlmzCx65Xh8jHv49UqMLDvbO1sJ2Wo3pek8PGxcjEoFCkyMbExr+4xsbDd369oZrGw8TEwsPExMLDt7zGm2nExLZefsjCup9XtsG9s7ivnaKfn3qNhb7Hx8jCb2C7xsbGxsbFxsXDe3uvhsLExMTCxcLCwcTCtr/FmmW8uKNkmMjAr6lYt7myt7GhpaGitHKvdbnIxci/WW7Dx8fHxsbGxsXCfnCIqsXGxcTFwrm8wsLDr8PAn12vn3KFtMO6r6ZZrbK0sK6xpKS+uF22c6zHxsi9WnjFxsbGxsXGxcbDf1R8vcPFxMTEvqO0xMXEqMK8qFybhHyYs7q3vJ5XqbCjsLqvp77GrVSrc5bExse+bXLDx8bFxsbExcTDf0l/ssLFxMTDun+0w8LDq8C+ql+rrppxjLK7t5xUn56ctbGtwMnDiWiReH/Ax8bDgWm7xsXGxcXFxcbEel9zm7vExsTDvqW/wsPDqbvEnV/Awrl+S6e2uJ1RkaGeqbLGyMi7YIezq2u2xsfHo22vwMTExcTCxMbCeXyTeq/AxcXExMDBwsPDqMDAhV65urGLSJyxr5RKmJ6gssPIx8a2TZ7IwGKowcbIwIiTsrq/wLu0wcbBdn63f4y3wsTFw8C/wsLErLq2f1yrr62AWJKhs5dOjp+zub/IxsSgTK3HxHiDv8XGyK6Gn7Cztaacw8bBdHzEpnOlvsPDwK+5w8LBs7i1fl6pqZdqd5ynt41ikKiopq7Jx8KEcLjGx5B7usXGxsOym5qdmYaYxca/eobEv4KKt8TDu4ezwsPEtLOteWqKg3N9maSmsZaNmpqal6XIxcOanMHJyKegu8bGx8fFvrGppai3xcfCoqvExK2btsTFupa7wsPDoKObiI+Zm5Sfp6y2wru6u7y9ur7IxsW6wcfGx8LEx8fGx8fHxcTExMPFxcbFwMLDw8G+wcTFw7zDwsTDoqemoq6wrq60usDGx8fKx8jHxsfHxsfHxsfGx8bGxsfHx8fFxMbFx8bFxsbExcTExMPExMTFwsLDxMPEp6mpq7G1vMTGyMjGx8jIyMfHx8fHxsbGxsbGxsbIyMXGxsbGxcbFxsXFxcXFxcTExMPEw8TEwsPDw8TDur6/wcTHyMjHxsjGx8fIyMfIx8XGxsbGx8bHxsfHx8bGxsXGxsbFxcXGxMTExMXGxcPExMTExMPExMPDyMfGxsfIx8nHxsfHxcjIx8fHyMbHx8fGx8XGxcbGx8bGxcfHxsbGxcXFxsXFxcXFxMTFxMTFw8PEw8PE',
+  ),
+  // The spiral pad: the names are on lines, beside the players' gradings.
+  header(
+    'pad',
+    box(172, 36, 300, 64),
+    box(22, 35, 160, 48),
+    box(22, 47, 160, 60),
+    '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pqeqqaeoqKmop6qqp6enp6OjpKinqKenqKinpqenp6WlpaenqKampKWkpKWlpKSkpKShoKOkpaWjpaWko6SkpKSjoqGkoqOlpaOkpKWlpaWtPCgWqKempKalpaenpKamp6alpqWlpqWhpaqopKeqqaampahzHSdPqqmoqamoqKioqaqop6moqKmoqKinpqeppaKkqKmpqampqKmnpqWnp6Smp6empqempaWmqKilpaSko6GepaSjpaelp6enpqanpqeko6OjpKWkpKSkpKWlpawyJhSkpqOjpKWioqKhpKOlpaWkpaOjo6OkpKWlpaSlo5+io3YWJE2rqJmFe5OprJSZlaSpqqmrp6WrqaqlpKakpKeoqKmoq6qpqamnqKqopKaoqKeoqKemp6aoqKemp6imoqGkp6amqKenqKinqKanqKinpKaop6enqKempaalrTgfGoupp6emp6WlpaSmpaWlp6eop6KlpKelp6alpqempqSndx0mVK1yFRUoH1SsFB8dJ12vq5AxK6KrfCEtNEKIqntcpnZUmq2EiqqmqJiOn6iqqKmop6ipqKinqKanp6iloKSmqKinp6impaaop6enqKinp6eoqKenqKinp6atQCUUmamoqKimpqWnpqenqKanqKempaWlpqeopaalp6empadwIClQqBQhaG4zIasUKF8mHZ2vSyogaK1oHyVKKSGTRiRzKh8pkBYUnJdGIRIYkKWoqaqpp6ipqKenp6anp6adpaempqeoqKiop6iop6aoqKimqKenqaipqKmpp6xIJReSqaeoqKWmpqamp6WmpaamqKampaSnpqalpqWmpaWjpogdK0iBEzO3b1pBqBUkNiIZo6wbICQusGQfZ69KLVNFLHEkJiEiIiNNIRyJllF9p6mpqquqqqqqqaqqqKenpp2npqanqKmqp6eoqKiop6eoqqipqKeoqKiop6enrUohGI2oqKinpqampqaopaempaSmp6alpqempainpqempaamoBYlMI8TM68vJBRtFSA3KBWschshIRt8RB2IqlgiRUEieiUdJSImJDsjK7GDO1msqaqnqqeprKyrq6mnqKijoaeoqKenqKinqaeop6ioqaenqKmmp6mpp6enp6arUiUUj6moqKampKWmp6enp6enpqenpaampqaop6elp6elpqemJiMdrTAeTEMsIl4aIpw2FJ82JCosKCsaG12CMh1xOheDJBhKKSEbcxgXn1YTJq6qqKqqqKippqiop6WnqKSjp6enpaaoqKipp6ioqKmpqaepp6eoqqipp6eopqxRHxWIp6amp6enp6inqKanqKiopqanpqWmp6anpqWlpqenpakhIiCrmEoyRFRVlkhkroQ/ZzU+hXQ2KDguLyYtYbBIHZkuF5pmHxqjfj0xLzZfrKuniYiIi4+QmJ2YiYyPjIeZl5GZm5+jp6emqKajoaOkpKSlpaOlqKenp6emq2QcI06oqamnpqipqaioqqqoqKepqaeloqaop6WlpqenpqWoqhoiLaqmqKemrKuprKqnqayurKurq6ynqIyPnqepp6GZsJaOrKyHlKuqpKSoq6yoqnUVHxkZFBcYEBENCBwfGREMEBEQFxARGBkcIRYHCgwUFBccISAkIignPZipfBwkIS1BPUxDPUZMU1xVU21TTk5WYl9gUVJUYGFpbnmQe2I/HSEiqaioqKempKWmp6imqKimqKmnqKenqaipp6KmpqSnqKmoqaenp6anp6enp6ipr5eYm5uYmZeUlY6JjYqRlpSNjoiJhoWCfXd2dG1tfoZ8cWtkZF1cXl5knKijHx4iHSMlIR0nIRkeHRwdFhcWHRwaHBsfHycoGxsWFx0OESAhIhSqqaeop6amp6elp6iqqaiqq6qoqKiop6akoqalpaemp6mop6WoqaenqKemqKmop6empaWlqKinpqWno6aop6eoqKmoqaioq6mqqaqrrauqqamqqaqqq6uop6qLa3Z2e4aKioaDhHdubmNoZFlUT1FdXlVUXFlYTkhOVElJRjUoUaqqq6mpqamqqqmrqqqrrayrqqqoqqqpp6SlqKmnqKeoqampqqqrqKiop6msqainqKampKWnpqWmpaejo6alpqWoqqimp6ilpqelpaamqKenp6emp6WmpqempaampaWmpqOjpKSkpaampqaoq6qpqaeppaimpamqrKurq6qrqamrq6qsq6qrq6qrrKqqrKutrKysqqyqq6mnpaWpqamqqqytq6urq6upqqaprKqqqqurqaeoqKeoqamoqKSkqqiqqqmpp6ipqaipqKmlpqmpqKenp6amqKiop6empaakpKOio6SkpKWjo6KioaSlpaSlpaeipKSjoaOjpaSjpaWnqKU=',
+  ),
+  // The club's own: the names stand on either side of VS.
+  header(
+    'club',
+    box(191, 79, 216, 104),
+    box(111, 82, 182, 108),
+    box(219, 82, 295, 108),
+    't7e3t7WxkYCZobSrqa6lk4OYsbS1tbW1tLe3t7ezeZCyt6u3q6SwrKyqjoartbW1tbS3t7i2epCxr7Gjrq2st7aisaWUg6+1tbW0t7i2g42rt7i3rba3tri3p7SurJaPs7W1tbi5n36yrri5ubK5ubi4uLm5tKyvkaG1trW4uX6ss7C3uLu1t7i4ubi5ubizq62EsLW1uLV4t6tdYKaIZHS7u6R8fX1+eHyyiZ62tbiUkrioIyGAZiQstMCFJygnKilLoqCItba5f6S5qyUhdm4nJ7LDhCgrNjoxQ6Wtf7K2uYSzva4oJnxwKC+vwX8pLGpzT4GyroOwtrh/ubukKCd7bCg2rsJ+KiwsKytqt7CKqba6fra7nyophlcoMbTBhjs0NS8nPay7i6e3uXyuuKdFLUcrKja3v7dnP301KDq2u4Wpt7iAqLC5iD0tKC9vvb+FJyldKig4t7mBrre3lJ2vt7p2Ni5is7y9fTAtMCwsPLStc7i3uK2LsLS5t2pfs7y7u6hqYWVjXVu1m4S4t7m4irGysLqzrby6urm5ubu6ubSuuW6ut7e4uZuYtK63u7q5ubm4uLi5urmwsqV2t7e3uLi0jaGpsri3uLm5ubmxtrm5qrR1rLe3tri4uayHn6Swoba5t7S0qrG0s6aGlre4t7a4uLi4qIqcsqe0tq2usaqvs6l+ibe2tra2uLi4ubmphZSnqq+mo7ausqR8k7W3tra2tri4uLi4uLSYh5OhnJmhi36Eqri2trW1tbW4uLi4uLi6uLKflIiDh5Optri3tra1tbW1uLi4uLi4uLm4uLi3t7e4uLi4tre3tra2tg==',
+  ),
+];

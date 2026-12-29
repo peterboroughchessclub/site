@@ -99,6 +99,9 @@ extra:
       link: www.facebook.com/peterboroughchessclub/
     - icon: fontawesome/brands/twitter
       link: https://twitter.com/peterboroughchessclub
+# Not published yet. Remove this once every [TO DECIDE] on the page is filled in.
+draft_docs: |
+    score-sheet-privacy.md
 nav:
     - Introduction: index.md
     - Gallery: gallery.md
@@ -111,6 +114,8 @@ nav:
     - CAMBS ICC 24: CAMBS_INDIVIDUAL_CHESS_CHAMPIONSHIP_2024.md
     - Submit pgn: submitpgn.md
     - Game of the week: GameOfTheWeek.md
+    # A separate app, see the folder Chess_score_sheet_eater.
+    - Score sheet reader: /Chess_score_sheet_eater/
     # - Software skills: websiteDevelopmentIdeas.md
     - Contact us: contactus.md
   
