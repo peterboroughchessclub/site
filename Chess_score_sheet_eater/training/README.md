@@ -49,15 +49,8 @@ obvious as soon as a few of the network's inputs were drawn next to their labels
 
 `measure/sheets.json` says what each sheet is used for. **One writer is either for testing or for training, never both.**
 
-From a file that the app saved ("Save as verified sheet"), or that `training/sheets.py collect` fetched:
-
-```powershell
-training\.venv\Scripts\python training\sheets.py add scoresheets\incoming\FILE.scoresheet --use test
-```
-
-This makes all the files, adds the sheet to the record, and refuses to put a writer on both sides. Look at the picture first. For
-training, the moves are in `unchecked` at first, because people write `cd5` where the game says `cxd5`. Compare them
-with the photo, correct them, and move them to `written`. Then go on with step 3.
+**Sheets that people sent, or saved in the app:** follow [docs/updating-the-reader.md](../docs/updating-the-reader.md). A
+`.scoresheet` file that came by email goes into `scoresheets/incoming` first.
 
 By hand, for training:
 

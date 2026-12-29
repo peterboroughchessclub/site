@@ -11,7 +11,8 @@ this folder, and nothing of the website is. They meet in three places only:
 
 **Every push to `main` publishes the website and the app.** Work on a branch until you want that.
 
-**No photos belong here: this repository is public.** On the development PC, `scoresheets`, `training/data`,
+**No photos belong here, except those in `shared-sheets`: this repository is public.** Those were sent through the app by
+people who agreed to publish them, and `training/update.py` puts them there. On the development PC, `scoresheets`, `training/data`,
 `training/runs` and `training/.venv` are links to private folders outside it, and git ignores them. Uploading files on
 github.com does **not** look at `.gitignore`, so never upload this folder there. Use git.
 
@@ -22,7 +23,7 @@ games, with no backend. (A small optional service, in `server`, can receive shee
 **All seven planned stages are complete:** a playable board, PGN import and export, live Stockfish analysis, and
 a scanner that turns a photo of a scoresheet into a game. A small handwriting model, trained for this project,
 scores every legal move against the ink, and a search finds the game that fits best. On seven real sheets it
-needs 23 corrections in 528 moves. Add the other player's sheet, and the two settle each other's doubts. Games are
+needs 24 corrections in 528 moves (`measure/results.json` has the latest figures). Add the other player's sheet, and the two settle each other's doubts. Games are
 saved on the device, and the finished build works without a connection. The Lab screen shows why the heavy work runs in Web Workers.
 
 ## Run it
@@ -51,6 +52,7 @@ Then open http://localhost:5173/Chess_score_sheet_eater/.
 - [Staged plan](docs/plan.md): all seven stages, with the first WebAssembly experiment in detail
 - [React for Vue developers](docs/react-for-vue-developers.md): a guide using this codebase
 - [Training](training/README.md): how the handwriting model was made, and how to make it again
+- [Updating the reader](docs/updating-the-reader.md): what to do now and then with the sheets that people sent
 - [Upload service](server/README.md): how to receive verified sheets from others, and what to settle first
 
 ## Licence

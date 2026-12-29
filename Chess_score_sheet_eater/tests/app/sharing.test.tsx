@@ -156,7 +156,7 @@ describe('a verified sheet', () => {
     expect(screen.getByRole('link', { name: 'What happens to your sheet' })).toHaveAttribute('href', '/score-sheet-privacy/');
     expect(screen.getByRole('checkbox', { name: /permission/ })).toBeDisabled();
     await user.click(screen.getByRole('radio', { name: 'I did' }));
-    await user.click(screen.getByRole('checkbox', { name: /^I give permission/ }));
+    await user.click(screen.getByRole('checkbox', { name: /^I give permission .* publish them for anyone to see. I am 18 or older/ }));
     expect(screen.getByRole('button', { name: 'Send it' })).toBeEnabled();
     // For someone else's handwriting it has to be asked again.
     await user.click(screen.getByRole('radio', { name: 'Someone else' }));

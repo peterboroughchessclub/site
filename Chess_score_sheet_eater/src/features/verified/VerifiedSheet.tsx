@@ -217,8 +217,8 @@ function VerifyForm({ gameId, index, sheet, found, onSent, onClose }: VerifyForm
               ? 'The person who wrote this sheet gives permission'
               : 'I give permission'}
           </strong>{' '}
-          to keep this picture and its moves, and to use them to test and train the reader, which is public. If the writer is
-          under 18, a parent or guardian agrees too.
+          to test and train the reader with this picture and its moves, and to publish them for anyone to see.{' '}
+          {writer === 'other' ? 'That person is' : 'I am'} 18 or older.
         </span>
       </label>
       {error && <Notice tone="error">{error}</Notice>}
@@ -236,8 +236,8 @@ function VerifyForm({ gameId, index, sheet, found, onSent, onClose }: VerifyForm
       </div>
       {canSend && (
         <p className={styles.hint}>
-          Sending puts it in private storage, where only the maker of this app can see it. You can delete it here
-          later, but a reader that has already learned from it cannot unlearn it.{' '}
+          We look at each sheet before it becomes public. You can delete it here later, but not the copies that others
+          have made by then, nor what the reader has learned from it.{' '}
           <a href="/score-sheet-privacy/" target="_blank" rel="noreferrer">
             What happens to your sheet
           </a>

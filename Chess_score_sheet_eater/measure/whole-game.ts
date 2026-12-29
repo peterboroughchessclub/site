@@ -1,4 +1,5 @@
 /** The whole path on one real sheet: photo, cells, readings, game, and then a user's corrections. */
+import { writeFileSync } from 'node:fs';
 import { parseFen } from '../src/core/chess/position';
 import { inkReading, mostLikelyText } from '../src/core/recognition/ink-reading';
 import { OCR_GARBLED } from './ocr';
@@ -8,13 +9,25 @@ import { chooseNotation, reconstruct } from '../src/core/reconstruction/reconstr
 import type { GrayImage } from '../src/core/scoresheet/image';
 import { review, reviewRow } from './compare';
 import { readWithModel } from './model';
+import { sheetsFor } from './record';
 import { loadSheets, type KnownSheet } from './sheets';
 import { startTesseract } from './tesseract';
 
+/** One part of the test sheets, so that several files can share the work. `RESULTS=folder` also saves the figures. */
+export async function measureGames(part: number, parts: number): Promise<void> {
+  const results: Record<string, { moves: number; corrections: number }> = {};
+  for (const number of sheetsFor('test').filter((_, index) => index % parts === part)) {
+    const row = await measureGame(number);
+    if (row) results[number] = { moves: Number(row['moves']), corrections: Number(row['corrections']) };
+  }
+  const folder = process.env['RESULTS'];
+  if (folder) writeFileSync(`${folder}/part-${part}.json`, JSON.stringify(results));
+}
+
 /** Tesseract does not change, so `READER=model npm run measure` leaves it out. */
-export async function measureGame(number: number): Promise<void> {
+async function measureGame(number: number): Promise<Record<string, string | number> | undefined> {
   const [sheet] = await loadSheets(number);
-  if (!sheet) return;
+  if (!sheet) return undefined;
   const written = sheet.allCells.filter((cell) => cell.written).map((cell) => cell.image);
   const table: Record<string, Record<string, string | number>> = {};
 
@@ -33,6 +46,7 @@ export async function measureGame(number: number): Promise<void> {
   }
   console.log(sheet.name);
   console.table(table);
+  return table['Our model'];
 }
 
 async function play(sheet: KnownSheet, written: readonly GrayImage[], readings: readonly CellReading[]) {

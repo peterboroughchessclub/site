@@ -1,0 +1,114 @@
+# Updating the reader with sheets that people sent
+
+Do this now and then, and **at least once a month if anything was sent**: the privacy notice promises it. It takes about an
+hour, most of it waiting. All steps are commands of `training/update.py`, run in the app's folder on the development PC.
+
+**With Claude Code:** say "update the reader with the new sheets", in this repository. Claude does everything except step 1.
+
+## The steps
+
+### 1. Collect: the owner does this
+
+```powershell
+training\.venv\Scripts\python training\update.py collect
+```
+
+It asks for `OWNER_KEY`, the password in the owner's password manager. Nobody else types it, and it never goes into a chat, a
+file or a commit. New sheets go to `scoresheets/incoming`, which is private, and are deleted online. Sheets that were withdrawn
+are deleted here too.
+
+### 2. Look at each sheet
+
+```powershell
+training\.venv\Scripts\python training\update.py review
+```
+
+For each sheet it says what to look at, and makes two pictures. Open both:
+
+- **`.jpg`, the picture that will be public.** It must show no names, faces or anything else private, and really be a score sheet.
+- **`.cells.png`, every cell with its move below it.** Red means that the reader sees something else. Does the cell say that move?
+
+```powershell
+training\.venv\Scripts\python training\update.py drop 1a2b     # no good: delete it
+```
+
+The first letters of its long number are enough.
+
+### 3. Add the good ones, each for one use
+
+```powershell
+training\.venv\Scripts\python training\update.py add 1a2b --use test
+training\.venv\Scripts\python training\update.py add 3c4d --use train --written 4b=cd,28w=ef6 --leave-out 16b
+```
+
+- **Which use?** One writer is always for the same use: `add` refuses anything else. New writers go to testing until there are about
+  ten of them, because most of the first sheets are by one person. After that, two of every three new writers go to training.
+- **For training, `--written` says what is really there**, letter by letter, where that is not the official move: `cd` for `cxd4`.
+  Leave out cells that are not clear. Wrong labels do more harm than missing ones.
+- **For testing, leave out only what cannot be read by anyone.** Leaving out what is difficult makes the figures too good.
+- `--writer friend-1` is needed when someone else wrote the sheet. It is a code, never a name, and the same every time.
+
+`add` updates `measure/sheets.json` and makes the public copy in `shared-sheets`.
+
+### 4. Measure, and train if there is something to learn from
+
+Only new test sheets? Then save the new figures, and go to step 6:
+
+```powershell
+training\.venv\Scripts\python training\update.py measure --save "Two more test sheets"
+```
+
+New sheets for training? About half an hour, and the computer is busy meanwhile:
+
+```powershell
+training\.venv\Scripts\python training\update.py train
+```
+
+It measures the present reader, trains a new one from it, and measures that on the same sheets. Nothing in the app changes yet.
+`--everything` starts from nothing and takes well over an hour: worth it after some twenty new training sheets, or when `train` no longer helps.
+
+### 5. Accept the new reader, or not
+
+Accept it if it needs fewer corrections in total **and** no writer is clearly worse off. One or two corrections are chance.
+
+```powershell
+training\.venv\Scripts\python training\update.py accept
+```
+
+This puts it in the app, keeps the old one in `training/runs`, and adds a line to `measure/results.json`. If it is not better, do
+nothing: the app still has the old one. The new sheets are kept, and help the next time. Save the figures with `measure --save`.
+
+### 6. Check, commit and publish
+
+```powershell
+npm run typecheck
+npm run lint
+npm test
+```
+
+Work on a branch. What may change: `measure/sheets.json`, `measure/results.json`, `shared-sheets/`, `public/reader/reader.onnx`,
+`tests/fixtures/ctc.json`. Look at every picture in `shared-sheets` that is new: **once pushed, it is public for good.**
+
+**Pushing any branch makes the pictures public. Pushing to `main` also publishes the website.** So Claude shows the owner the figures
+from step 4 and asks before the first push. A few minutes after the push to `main`, open the live app and scan a sheet.
+
+## If a sheet is withdrawn
+
+`collect` deletes it and says so. Commit that and publish it, also if there is nothing else to do. The next training is without it.
+If the owner is asked by email instead: find the sheet by its date and first moves in `shared-sheets`, delete its files there and in
+`scoresheets`, and set its line in `measure/sheets.json` to `"use": "none"`, `"writer": null`, `"id": null`. If someone wants the
+picture gone from old versions as well, git's history has to be rewritten: ask before doing that.
+
+## Once a year
+
+The privacy notice promises to look at whether the used sheets are still needed. `status` shows what there is.
+
+## If something fails
+
+| What you see | Why |
+| --- | --- |
+| "The password is wrong" | Set a new one: `npx wrangler secret put OWNER_KEY --name scoresheets` |
+| `review`: "the writer did not agree that it becomes public" | The sheet was saved under an older text. It cannot be used |
+| `review`: "The game is not legal" | Somebody tampered with the file. Drop it |
+| `add`: "This writer's sheet N is for ..." | Use the same `--use` as that sheet |
+| No `scoresheets` or `training/.venv` | They are links to private folders on the development PC, see [README](../README.md) |

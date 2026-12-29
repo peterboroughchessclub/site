@@ -29,7 +29,7 @@ class MemoryBucket implements Bucket {
 }
 
 const sheet: SharedSheet = {
-  version: 1,
+  version: 2,
   id,
   savedOn: '2026-12-29',
   form: 'two-by-27',

@@ -1,0 +1,21 @@
+[
+  {
+    "date": "2026-12-29",
+    "change": "Starting point",
+    "moves": 528,
+    "corrections": 24,
+    "corrections by sheet": {
+      "1": 0,
+      "2": 9,
+      "3": 2,
+      "4": 2,
+      "5": 0,
+      "6": 4,
+      "7": 7
+    },
+    "own sheets trained on": [
+      "9",
+      "10"
+    ]
+  }
+]

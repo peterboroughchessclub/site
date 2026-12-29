@@ -4,7 +4,8 @@
     "use: 'test' (only to measure), 'train' (only to teach the reader) or 'none'.",
     "Most of the first ten sheets were written by one person, but it is not recorded which. So figures measured on them are probably better than for other people.",
     "writer: a code, the same for all sheets in one handwriting. One writer must never be in both 'test' and 'train'. null: not known yet.",
-    "verified: who compared the moves with the photo. permission: whether the writer agreed. null: not recorded."
+    "verified: who compared the moves with the photo. permission: whether the writer agreed. null: not recorded.",
+    "id: only for sheets that came through the app. Their writers agreed to publish them, so they are also in shared-sheets. The others are private."
   ],
   "sheets": {
     "1": { "use": "test", "form": "three-by-20", "writer": null, "verified": null, "permission": null },

@@ -489,7 +489,9 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--epochs", type=int, default=16)
     parser.add_argument("--polish", action="store_true", help="only step 4, on runs/reader.pt")
+    parser.add_argument("--out", default="reader.pt", help="the name of the file in runs/")
     options = parser.parse_args()
+    out = RUNS / options.out
     epochs = options.epochs
     torch.set_num_threads(5)
     torch.manual_seed(1)
@@ -506,7 +508,7 @@ def main() -> None:
 
     def log(epoch, loss, seconds):
         print(f"{epoch}: loss {loss:.3f}, {seconds:.0f} s, {accuracy(model, test)}", flush=True)
-        torch.save(model.state_dict(), RUNS / "reader.pt")
+        torch.save(model.state_dict(), out)
 
     if options.polish:
         model.load_state_dict(torch.load(RUNS / "reader.pt"))
@@ -542,7 +544,7 @@ def main() -> None:
         model.load_state_dict(
             {name: (start[name] + end[name]) / 2 if end[name].is_floating_point() else end[name] for name in end}
         )
-        torch.save(model.state_dict(), RUNS / "reader.pt")
+        torch.save(model.state_dict(), out)
         print(f"averaged: {accuracy(model, test)}; on patterns: {accuracy(model, test, 1)}", flush=True)
 
 

@@ -361,7 +361,8 @@ was left, and 1 of 1,068 cells changed between written and empty.
 **"Check with my AI"** makes a picture of the moves in doubt and a question to go with it. The user takes both to Claude,
 ChatGPT or another AI, and pastes the answer. How well any AI reads these moves has not been measured.
 
-**An upload service** (`server`) is online since 29 December 2026. The app does not use it yet: the privacy notice comes first.
+**An upload service** (`server`) is online since 29 December 2026. People who send a sheet agree that
+it becomes public. [updating-the-reader.md](updating-the-reader.md) says how those sheets make the reader better.
 
 ### Afterwards: part of the club's website
 The app moved to the folder `Chess_score_sheet_eater` in the website's repository, and is published with it. It has its own

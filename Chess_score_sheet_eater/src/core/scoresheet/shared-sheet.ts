@@ -1,13 +1,16 @@
 /**
  * A verified sheet as one file: a line of JSON, then the photo as a JPEG. The app writes it,
- * the upload service checks it, and training/sheets.py reads it.
+ * the upload service checks it, and training/update.py reads it.
  */
 import type { Notation } from '../recognition/notation';
 import type { ReconstructedMove } from '../reconstruction/reconstruct';
 import { FORMS, type Form, type FormId, type Nodes, type Point, type Quad, type Side } from './layout';
 
-/** Also the version of the promises that the user is asked for. */
-const VERSION = 1;
+/**
+ * Also the version of what the writer agrees to. 2: the sheet becomes public, and the writer is an adult.
+ * After a change, publish the upload service again before the app.
+ */
+const VERSION = 2;
 /** A photo as the app makes it is about half of this at most. */
 export const MOST_BYTES = 6_000_000;
 const NEWLINE = 10;

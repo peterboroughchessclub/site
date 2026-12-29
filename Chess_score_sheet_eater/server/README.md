@@ -5,14 +5,13 @@ Cloudflare Worker with an R2 bucket. The app works without it: people can then o
 it to you themselves.
 
 **Online since 29 December 2026** at `https://scoresheets.peterboroughchess.workers.dev`. Sending and withdrawing a made-up
-sheet of 2.5 MB worked there, and nobody could list or open sheets without the password. The app does not use it yet: that
-takes step 3 below.
+sheet of 2.5 MB worked there, and nobody could list or open sheets without the password. The app uses it: its address is
+in `.env.production`.
 
 ## Before you open it to the public
 
-- **Handwriting can be personal data.** Decide who is responsible, finish the privacy notice
-  (`docs/score-sheet-privacy.md` of the website, a draft with gaps marked TO DECIDE), and get advice about players
-  under 18. The app asks for a parent's or guardian's agreement, but cannot check it.
+- **Handwriting can be personal data.** The privacy notice is `docs/score-sheet-privacy.md` of the website. Sheets by people
+  under 18 are not accepted for now. The app asks, but cannot check it. Get advice before changing that.
 - Try it first with a few people you know.
 
 ## Put it online
@@ -47,15 +46,9 @@ deploy the service again before the app: an older service drops fields that it d
 
 ## Collect sheets
 
-```powershell
-$env:SHEETS_URL = "https://scoresheets.peterboroughchess.workers.dev"
-$env:OWNER_KEY = "the password from step 2"
-training\.venv\Scripts\python training\sheets.py collect
-```
-
-This moves every waiting sheet to `scoresheets/incoming` and removes it online. It also says which sheets were withdrawn, so
-that you can delete your copies. Do this before each training. Then see "Adding your own sheets" in
-[training/README.md](../training/README.md).
+See [docs/updating-the-reader.md](../docs/updating-the-reader.md). Collecting moves every waiting sheet to
+`scoresheets/incoming` and removes it online. Do it at least once a month, because that is also when withdrawn sheets are
+deleted, as the privacy notice promises.
 
 ## How it protects people
 

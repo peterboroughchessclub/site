@@ -1,17 +1,12 @@
-<!--
-DRAFT. The website leaves this page out, see draft_docs in mkdocs.yml.
-Before it goes live: fill in every **[TO DECIDE]**, have the club check it, and remove it from draft_docs.
--->
-
 # Score sheet reader: privacy
 
-*Last changed: **[TO DECIDE: date]***
+*Last changed: 29 December 2026*
 
 The score sheet reader turns a photo of a chess score sheet into a game. This page says what happens to your photo.
 
 ## If you only use the app
 
-Your photos and games stay on your device. The app reads them there, and the club does not receive them.
+Your photos and games stay on your device. The app reads them there, and we do not receive them.
 To remove them, delete the game in the app or clear the browser's data for this website.
 
 If you choose to check moves with your own AI, such as Claude or ChatGPT, you send pictures of those moves to that company
@@ -20,6 +15,10 @@ yourself. Its own privacy rules apply.
 ## If you send us a sheet
 
 You can choose to press **Send it**. That helps the app to read more people's handwriting. Nothing is sent unless you do.
+
+!!! warning "Sheets that you send can become public"
+
+    We look at each sheet first. If we use it, anyone can see the picture and its moves on the internet.
 
 **What we receive**
 
@@ -32,40 +31,41 @@ We do not ask for names. Please check that the picture shows none.
 
 **What we use it for**
 
-To test and train the reader, and for nothing else. We use it only with the permission of the person who wrote the sheet.
-You do not have to send anything, and the app works the same if you do not.
+To test and train the reader, with the permission of the person who wrote the sheet. You do not have to send anything, and
+the app works the same if you do not.
 
 **Who can see it**
 
-- Only **[TO DECIDE: who]** can open the picture. We do not publish it.
-- Cloudflare stores it for us until we collect it. It also handles your internet address when you send a sheet, to deliver
-  it and to stop misuse. We do not save that address with the sheet.
-- The app is public, and so is the reader that learned from the sheets. Its public list of sheets shows the random codes,
-  the kind of form and the date, but no names, pictures or moves.
+- Before we have looked at it, only the person named below can open it. Cloudflare stores it for us until we collect it.
+  Cloudflare also handles your internet address, to deliver the sheet and to stop misuse. We do not save that address with
+  the sheet.
+- If we use it, everyone can see all that is listed above. It becomes part of the app's
+  [public files on GitHub](https://github.com/peterboroughchessclub/site/tree/main/Chess_score_sheet_eater).
+  The reader that learned from it is public too.
 
 **How long we keep it**
 
-- Sheets that we do not use: **[TO DECIDE, for example: deleted within 12 months]**
-- Sheets that we use: **[TO DECIDE, for example: as long as we work on the reader, looked at again every year]**
+- Sheets that we do not use are deleted within 12 months.
+- Sheets that we use are kept as long as we work on the reader. Every year we look at whether we still need them.
 
 ## Changing your mind
 
-Open the game in the app, on the same device and browser, and press **Delete the shared copy**. This removes it from online
-storage at once. If we have already collected it, we delete our copy the next time we collect sheets, **[TO DECIDE, for
-example: at least once a month]**. Only the sheet's random code stays, so that we know not to use it.
+Open the game in the app, on the same device and browser, and press **Delete the shared copy**. If we have not collected the
+sheet yet, it is gone at once. If we have, we remove it the next time we collect sheets, at least once a month. Only the sheet's
+random code stays in storage, so that we know not to use it.
 
-If you no longer have that button, contact us. We need the date and the first moves to find the sheet.
+If you no longer have that button, write to the address below with the date and the first moves, so that we can find the sheet.
 
-A reader that has already learned from a sheet cannot unlearn it. We leave the sheet out the next time we train.
+**Some things cannot be undone.** Earlier versions of the public files, and copies that other people made, can still contain the
+picture. A reader that has already learned from a sheet cannot unlearn it, but we leave the sheet out the next time we train.
 
-## Players under 18
+## Adults only, for now
 
-A parent or guardian has to agree before a sheet written by someone under 18 is sent. **[TO DECIDE: have the club's
-safeguarding or welfare officer check this]**
+Please send only sheets written by people aged 18 or over.
 
 ## Who is responsible
 
-**[TO DECIDE: Peterborough Chess Club, or a named person]**, **[TO DECIDE: contact address]**
+Douglas Redden, [doug.redden@gmail.com](mailto:doug.redden@gmail.com)
 
-You can ask us what we have about you, and ask us to correct or delete it. If you are not happy with our answer, you can
+You can ask what we have about you, and ask for it to be corrected or deleted. If you are not happy with the answer, you can
 complain to the [Information Commissioner's Office](https://ico.org.uk/make-a-complaint/).

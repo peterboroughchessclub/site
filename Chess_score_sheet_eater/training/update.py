@@ -1,0 +1,435 @@
+"""Everything for improving the reader with sheets that people sent. See docs/updating-the-reader.md.
+
+    python training/update.py collect                 fetch new sheets, and remove withdrawn ones
+    python training/update.py review                  make a picture of each, to check it
+    python training/update.py add ID --use test       use one, for testing or for training
+    python training/update.py drop ID                 delete one that is no good
+    python training/update.py measure                 how good is the reader now?
+    python training/update.py train                   make a new reader, and compare it with the present one
+    python training/update.py accept                  put the new reader in the app
+    python training/update.py status                  what is waiting, and what is used for what
+"""
+
+import argparse
+import getpass
+import io
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+from datetime import date
+from pathlib import Path
+
+from PIL import Image, ImageDraw, ImageFont
+
+ROOT = Path(__file__).resolve().parent.parent
+# Private: git ignores it.
+SHEETS = ROOT / "scoresheets"
+INCOMING = SHEETS / "incoming"
+RUNS = ROOT / "training" / "runs"
+# Public: these are committed.
+PUBLIC = ROOT / "shared-sheets"
+RECORD = ROOT / "measure" / "sheets.json"
+RESULTS = ROOT / "measure" / "results.json"
+READER = ROOT / "public" / "reader" / "reader.onnx"
+
+ID = re.compile(r"[0-9a-f]{32}")
+# From this version on, the writer agreed that the sheet becomes public. See shared-sheet.ts.
+PUBLIC_SINCE = 2
+# So many corrections more or fewer say little about a reader.
+CHANCE = 2
+
+
+# --- The upload service
+
+
+def call(method: str, path: str) -> bytes:
+    # Cloudflare turns away Python's own name.
+    headers = {"Authorization": f"Bearer {os.environ['OWNER_KEY']}", "User-Agent": "scoresheets"}
+    request = urllib.request.Request(os.environ["SHEETS_URL"] + path, method=method, headers=headers)
+    with urllib.request.urlopen(request, timeout=60) as reply:
+        return reply.read()
+
+
+def ids_in(area: str) -> list[str]:
+    ids, cursor = [], ""
+    while cursor is not None:
+        page = json.loads(call("GET", f"/{area}" + (f"?cursor={cursor}" if cursor else "")))
+        ids += page["ids"]
+        cursor = page["cursor"]
+    return [own for own in ids if ID.fullmatch(own)]
+
+
+def collect() -> None:
+    if "SHEETS_URL" not in os.environ:
+        settings = (ROOT / ".env.production").read_text(encoding="utf8")
+        os.environ["SHEETS_URL"] = re.search(r"^VITE_SHEETS_URL=(\S+)", settings, re.M)[1]
+    if "OWNER_KEY" not in os.environ:
+        os.environ["OWNER_KEY"] = getpass.getpass("OWNER_KEY (nothing shows while you type or paste): ").strip()
+    try:
+        waiting = ids_in("sheets")
+    except urllib.error.HTTPError as error:
+        raise SystemExit("The password is wrong." if error.code == 403 else f"The service answered {error}.")
+    INCOMING.mkdir(parents=True, exist_ok=True)
+    for own in waiting:
+        target = INCOMING / f"{own}.scoresheet"
+        target.write_bytes(call("GET", f"/sheets/{own}"))
+        read(target)
+        # Only now that it is safely here.
+        call("DELETE", f"/sheets/{own}")
+    print(f"{len(waiting)} new sheets.")
+
+    withdrawn = set(ids_in("withdrawn"))
+    for path in list(INCOMING.glob("*.scoresheet")):
+        if path.stem in withdrawn:
+            forget_incoming(path.stem)
+            print(f"{path.stem} was withdrawn, and is deleted.")
+    record = read_record()
+    for number, sheet in list(record["sheets"].items()):
+        if sheet.get("id") in withdrawn:
+            for path in [*SHEETS.glob(f"sheet-{number}.*"), *PUBLIC.glob(f"sheet-{number}.*")]:
+                path.unlink()
+            # The number stays, so that it never means another sheet.
+            record["sheets"][number] = {**sheet, "use": "none", "writer": None, "id": None, "note": "Withdrawn"}
+            print(f"Sheet {number} was withdrawn, and is deleted. It was for: {sheet['use']}. Commit and publish this.")
+    write_record(record)
+    old = [path.stem for path in INCOMING.glob("*.scoresheet") if time.time() - path.stat().st_mtime > 330 * 86400]
+    if old:
+        print("Waiting for 11 months. The privacy notice promises to delete unused sheets within 12:", *old)
+
+
+# --- Files
+
+
+def read(path: Path) -> tuple[dict, bytes]:
+    line, photo = path.read_bytes().split(b"\n", 1)
+    return json.loads(line), photo
+
+
+def find_incoming(start: str) -> Path:
+    # A file that someone saved in the app and sent in another way may have any name.
+    found = [path for path in INCOMING.glob("*.scoresheet") if start in (path.stem, read(path)[0]["id"])]
+    found = found or [path for path in INCOMING.glob("*.scoresheet") if path.stem.startswith(start)]
+    if len(found) != 1:
+        raise SystemExit(f"{len(found)} sheets in {INCOMING.relative_to(ROOT)} begin with '{start}'.")
+    return found[0]
+
+
+def forget_incoming(stem: str) -> None:
+    for path in INCOMING.glob(f"{stem}.*"):
+        path.unlink()
+
+
+def read_record() -> dict:
+    return json.loads(RECORD.read_text(encoding="utf8"))
+
+
+def write_record(record: dict) -> None:
+    rows = ",\n".join(f"    {json.dumps(n)}: {json.dumps(own)}" for n, own in record["sheets"].items())
+    about = json.dumps(record["about"], indent=4).replace("\n]", "\n  ]")
+    text = f'{{\n  "about": {about},\n  "sheets": {{\n{rows}\n  }}\n}}\n'
+    if json.loads(RECORD.read_text(encoding="utf8")) != record:
+        RECORD.write_text(text, encoding="utf8", newline="\n")
+
+
+def write_json(path: Path, value: object) -> None:
+    path.write_text(json.dumps(value, indent=2) + "\n", encoding="utf8", newline="\n")
+
+
+def in_its_place(photo: bytes, box: dict) -> Image.Image:
+    """Grey, and as large as the first photo was, because the reader scales a photo by its height."""
+    part = Image.open(io.BytesIO(photo)).convert("L")
+    size = round(part.width / box["width"]), round(part.height / box["height"])
+    levels = sorted(part.resize((50, 50)).tobytes())
+    whole = Image.new("L", size, levels[len(levels) // 2])
+    whole.paste(part, (round(box["x"] * size[0]), round(box["y"] * size[1])))
+    return whole
+
+
+def npm_measure(*names: str, **settings: str) -> None:
+    command = [shutil.which("npm") or "npm", "run", "--silent", "measure", "--", *names]
+    done = subprocess.run(command, cwd=ROOT, env={**os.environ, **settings}, capture_output=True, encoding="utf8")
+    if done.returncode != 0:
+        print(done.stdout, done.stderr)
+        raise SystemExit(f"Measuring failed: {' '.join(names)}")
+
+
+# --- Looking at new sheets
+
+
+def review() -> None:
+    waiting = sorted(INCOMING.glob("*.scoresheet"))
+    if not waiting:
+        print("Nothing is waiting.")
+        return
+    for path in waiting:
+        sheet, photo = read(path)
+        in_its_place(photo, sheet["box"]).save(path.with_suffix(".pgm"))
+        path.with_suffix(".json").write_text(json.dumps(sheet), encoding="utf8")
+        path.with_suffix(".jpg").write_bytes(photo)
+    npm_measure("incoming", INCOMING="1")
+
+    writers = {own["writer"]: own["use"] for own in read_record()["sheets"].values() if own["writer"]}
+    for path in waiting:
+        sheet, _ = read(path)
+        looked = json.loads(path.with_suffix(".cells.json").read_text(encoding="utf8"))
+        draw_cells(looked["cells"], path.with_suffix(".cells.raw").read_bytes(), path.with_suffix(".cells.png"))
+        before = writers.get(sheet["writer"])
+        print(f"\n{path.stem}")
+        print(f"  {len(sheet['moves'])} moves, {sheet['form']}, {sheet['notation']}, saved on {sheet['savedOn']}")
+        if sheet["version"] < PUBLIC_SINCE:
+            print("  NOT USABLE: the writer did not agree that it becomes public. Drop it.")
+        if looked["problem"]:
+            print(f"  NOT USABLE: {looked['problem']}")
+        if sheet["writer"] is None:
+            print("  Written by someone else: needs --writer, a code, the same for all sheets in that handwriting.")
+        elif before:
+            print(f"  This writer's other sheets are for '{before}', so this one has to be as well.")
+        else:
+            print("  A new writer.")
+        odd = [f"{cell['id']} {cell['move']} looks like '{cell['reads']}'" for cell in looked["cells"] if cell["odd"]]
+        if odd:
+            print("  Look well at:", "; ".join(odd))
+        print(f"  Look at {path.with_suffix('.jpg').relative_to(ROOT)}: no names or anything else private?")
+        print(f"  Look at {path.with_suffix('.cells.png').relative_to(ROOT)}: does each cell say what is under it?")
+
+
+def draw_cells(cells: list[dict], raw: bytes, target: Path) -> None:
+    """Every cell, with the move it is said to hold. Red: the reader sees something else."""
+    columns, wide, high, room = 6, 210, 62, 24
+    page = Image.new("RGB", (columns * wide, -(-len(cells) // columns) * (high + room)), "white")
+    draw, font = ImageDraw.Draw(page), ImageFont.load_default(16)
+    at = 0
+    for index, cell in enumerate(cells):
+        size = cell["width"], cell["height"]
+        picture = Image.frombytes("L", size, raw[at : at + size[0] * size[1]])
+        at += size[0] * size[1]
+        picture.thumbnail((wide - 8, high))
+        x, y = index % columns * wide, index // columns * (high + room)
+        page.paste(picture, (x, y))
+        draw.text((x + 2, y + high + 1), f"{cell['id']}  {cell['move']}", "red" if cell["odd"] else "black", font)
+    page.save(target)
+
+
+def add(start: str, use: str, writer: str | None, written: str, leave_out: str) -> None:
+    path = find_incoming(start)
+    sheet, photo = read(path)
+    record = read_record()
+    sheets = record["sheets"]
+    if sheet["version"] < PUBLIC_SINCE:
+        raise SystemExit("The writer did not agree that this sheet becomes public.")
+    if any(own.get("id") == sheet["id"] for own in sheets.values()):
+        raise SystemExit("This sheet was added before.")
+    looked = path.with_suffix(".cells.json")
+    if not looked.exists():
+        raise SystemExit("Run 'review' first, and look at the pictures.")
+    if problem := json.loads(looked.read_text(encoding="utf8"))["problem"]:
+        raise SystemExit(problem)
+    writer = writer or sheet["writer"]
+    if writer is None:
+        raise SystemExit("Someone else wrote this sheet. Give that person a code with --writer, the same each time.")
+    for number, own in sheets.items():
+        if own["writer"] == writer and own["use"] not in (use, "none"):
+            raise SystemExit(f"This writer's sheet {number} is for '{own['use']}', so this one has to be as well.")
+
+    moves = sheet["moves"]
+    corrected = dict(item.split("=", 1) for item in written.split(",") if item)
+    without = {item for item in leave_out.split(",") if item}
+    if unknown := (corrected.keys() | without) - sheet["cells"].keys():
+        raise SystemExit(f"No such cells on this sheet: {', '.join(sorted(unknown))}")
+    if use == "test" and corrected:
+        raise SystemExit("--written is for training. A test needs the moves really played, so leave such cells as they are.")
+    cells = {cell: ply for cell, ply in sheet["cells"].items() if cell not in without}
+
+    number = max(map(int, sheets), default=0) + 1
+    target = SHEETS / f"sheet-{number}"
+    # `box` is where this picture was in the first photo.
+    notes: dict = {"box": sheet["box"], "grid": {"form": sheet["form"], "corners": sheet["corners"]}}
+    if use == "test":
+        plies = {f"{ply // 2 + 1}{'wb'[ply % 2]}": ply for ply in range(len(moves))}
+        names = list(plies)
+        notes["notation"] = sheet["notation"]
+        notes["moved"] = {cell: names[ply] for cell, ply in cells.items() if plies.get(cell) != ply}
+        notes["skip"] = {cell: "Not clear, or no move of the game" for cell in plies if cell not in cells}
+        rows = [f"{ply // 2 + 1}. {' '.join(moves[ply : ply + 2])}" for ply in range(0, len(moves), 2)]
+        target.with_suffix(".pgn").write_text(" ".join(rows) + " *\n", encoding="utf8", newline="\n")
+        write_json(target.with_suffix(".json"), notes)
+    else:
+        notes["written"] = {cell: corrected.get(cell, moves[ply]) for cell, ply in cells.items()}
+        write_json(target.with_suffix(".train.json"), notes)
+    target.with_suffix(".jpg").write_bytes(photo)
+    in_its_place(photo, sheet["box"]).save(target.with_suffix(".pgm"))
+
+    PUBLIC.mkdir(exist_ok=True)
+    for made in SHEETS.glob(f"sheet-{number}.*"):
+        if made.suffix in (".pgn", ".json"):
+            shutil.copyfile(made, PUBLIC / made.name)
+    # Saved anew, so that nothing hidden in the file, such as a place, is published.
+    Image.open(io.BytesIO(photo)).convert("RGB").save(PUBLIC / f"sheet-{number}.jpg", quality=88)
+
+    sheets[str(number)] = {
+        "use": use,
+        "form": sheet["form"],
+        "writer": writer,
+        "verified": f"whoever sent it, {sheet['savedOn']}, and looked at on {date.today()}",
+        "permission": f"{sheet['permission']}, to publish",
+        "id": sheet["id"],
+    }
+    write_record(record)
+    forget_incoming(path.stem)
+    print(f"Added as sheet {number}, to {use}.")
+
+
+def status() -> None:
+    print(len(list(INCOMING.glob("*.scoresheet"))), "sheets waiting to be looked at")
+    sheets = read_record()["sheets"]
+    for use in ("test", "train"):
+        own = {number: sheet for number, sheet in sheets.items() if sheet["use"] == use}
+        writers = {sheet["writer"] for sheet in own.values() if sheet["writer"]}
+        print(f"{use}: {len(own)} sheets ({', '.join(own)}), {len(writers)} writers known by a code")
+    if RESULTS.exists():
+        last = json.loads(RESULTS.read_text(encoding="utf8"))[-1]
+        print(f"last result, {last['date']}: {last['corrections']} corrections in {last['moves']} moves")
+
+
+# --- Measuring and training
+
+
+def measure(reader: Path) -> dict[str, dict]:
+    """Each test sheet: its moves, and how many a careful user has to correct."""
+    folder = RUNS / "measured"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    npm_measure("games-", READER="model", MODEL=str(reader), RESULTS=str(folder))
+    found: dict[str, dict] = {}
+    for path in folder.glob("*.json"):
+        found |= json.loads(path.read_text(encoding="utf8"))
+    return dict(sorted(found.items(), key=lambda item: int(item[0])))
+
+
+def total(results: dict[str, dict], key: str) -> int:
+    return sum(own[key] for own in results.values())
+
+
+def show(columns: dict[str, dict[str, dict]]) -> None:
+    writers = {number: own["writer"] for number, own in read_record()["sheets"].items()}
+    print(f"\n{'sheet':8}{'moves':>7}" + "".join(f"{name:>13}" for name in columns) + "   writer")
+    first = next(iter(columns.values()))
+    for number, own in first.items():
+        counts = "".join(f"{column[number]['corrections']:>13}" for column in columns.values())
+        print(f"{number:8}{own['moves']:>7}{counts}   {(writers[number] or 'not recorded')[:12]}")
+    print(f"{'all':8}{total(first, 'moves'):>7}" + "".join(f"{total(own, 'corrections'):>13}" for own in columns.values()))
+
+
+def save_result(results: dict[str, dict], change: str) -> None:
+    """For measure/results.json, which shows over time whether the reader gets better."""
+    history = json.loads(RESULTS.read_text(encoding="utf8")) if RESULTS.exists() else []
+    trained = [number for number, own in read_record()["sheets"].items() if own["use"] == "train"]
+    history.append(
+        {
+            "date": str(date.today()),
+            "change": change,
+            "moves": total(results, "moves"),
+            "corrections": total(results, "corrections"),
+            "corrections by sheet": {number: own["corrections"] for number, own in results.items()},
+            "own sheets trained on": trained,
+        }
+    )
+    write_json(RESULTS, history)
+
+
+def run_python(script: str, *options: str) -> None:
+    if subprocess.run([sys.executable, str(ROOT / "training" / script), *options], cwd=ROOT).returncode != 0:
+        raise SystemExit(f"{script} failed. The app still has its old reader.")
+
+
+def train(everything: bool, epochs: int | None) -> None:
+    print("Measuring the present reader.", flush=True)
+    before = measure(READER)
+    npm_measure("training-cells")
+    options = ["--out", "new.pt"] + ([] if everything else ["--polish"])
+    run_python("train.py", *options, *(["--epochs", str(epochs)] if epochs else []))
+    run_python("export.py", str(RUNS / "new.pt"), str(RUNS / "new.onnx"))
+    print("Measuring the new one.", flush=True)
+    after = measure(RUNS / "new.onnx")
+    write_json(RUNS / "compared.json", {"before": before, "after": after})
+    print("\nCorrections that a careful user has to make:")
+    show({"present": before, "new": after})
+    better = total(before, "corrections") - total(after, "corrections")
+    if 0 < better <= CHANCE:
+        print(f"\nThe new reader needs {better} fewer, which may be chance. Accept it only if it learned from new sheets.")
+    elif better > 0:
+        print(f"\nThe new reader needs {better} fewer. Look for sheets that got worse, then 'accept' it.")
+    else:
+        print("\nThe new reader is NOT better. Leave it, unless you know why. The app still has the present one.")
+
+
+def accept() -> None:
+    new = RUNS / "new.pt"
+    if not new.exists():
+        raise SystemExit("There is no new reader. Run 'train' first.")
+    after = json.loads((RUNS / "compared.json").read_text(encoding="utf8"))["after"]
+    tested = {number for number, own in read_record()["sheets"].items() if own["use"] == "test"}
+    if set(after) != tested:
+        raise SystemExit("The test sheets have changed since. Run 'train' again.")
+    old = RUNS / f"before-{date.today()}"
+    if not old.with_suffix(".pt").exists():
+        shutil.copyfile(RUNS / "reader.pt", old.with_suffix(".pt"))
+        shutil.copyfile(READER, old.with_suffix(".onnx"))
+    new.replace(RUNS / "reader.pt")
+    (RUNS / "new.onnx").replace(READER)
+    run_python("pairs.py")
+    save_result(after, "New reader")
+    print(f"The app has the new reader. The old one is kept as training/runs/{old.name}.onnx and .pt.")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    commands = parser.add_subparsers(dest="command", required=True)
+    for name in ("collect", "review", "accept", "status"):
+        commands.add_parser(name)
+    adding = commands.add_parser("add")
+    adding.add_argument("id", help="its first letters are enough")
+    adding.add_argument("--use", choices=["test", "train"], required=True)
+    adding.add_argument("--writer", help="a code for whoever wrote it; never a name")
+    adding.add_argument("--written", default="", help="for training, what is really there: 12w=cd5,14b=Nd7")
+    adding.add_argument("--leave-out", default="", help="cells that are not clear: 7b,9w")
+    commands.add_parser("drop").add_argument("id")
+    measuring = commands.add_parser("measure")
+    measuring.add_argument("--save", metavar="WHY", help="add the result to measure/results.json")
+    training = commands.add_parser("train")
+    training.add_argument("--everything", action="store_true", help="from the start: over an hour instead of half an hour")
+    training.add_argument("--epochs", type=int, help="fewer, only to try the steps")
+    options = parser.parse_args()
+
+    match options.command:
+        case "collect":
+            collect()
+        case "review":
+            review()
+        case "add":
+            add(options.id, options.use, options.writer, options.written, options.leave_out)
+        case "drop":
+            stem = find_incoming(options.id).stem
+            forget_incoming(stem)
+            print(f"{stem} is deleted.")
+        case "measure":
+            results = measure(READER)
+            show({"corrections": results})
+            if options.save:
+                save_result(results, options.save)
+        case "train":
+            train(options.everything, options.epochs)
+        case "accept":
+            accept()
+        case "status":
+            status()
+
+
+if __name__ == "__main__":
+    main()
