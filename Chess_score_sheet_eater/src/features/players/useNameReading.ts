@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useLibrary } from '../../app/library-context';
 import { useSession, useSessionDispatch } from '../../app/session-context';
 import type { Players } from '../../services/names/messages';
-import { readNames, type FoundNames } from '../../services/names/read-names';
+import { canReadNames, readNames, type FoundNames } from '../../services/names/read-names';
 import type { GrayImage } from '../../services/scoresheet/pipeline';
 import { knownNames } from './known-names';
 
@@ -60,7 +60,7 @@ export function useNameReading(photo: Blob | undefined, images: Players<GrayImag
     read,
     /** Reads them unless that was done, or someone has filled in a name. */
     readOnce: () => {
-      if (photo && !readings.has(photo) && White === undefined && Black === undefined) read();
+      if (canReadNames && photo && !readings.has(photo) && White === undefined && Black === undefined) read();
     },
   };
 }

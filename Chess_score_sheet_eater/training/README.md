@@ -76,8 +76,10 @@ huggingface.co/Xenova/trocr-small-handwritten in `training/data/trocr`: `onnx/en
 `encoder.onnx`, `onnx/decoder_model_quantized.onnx` as `decoder.onnx`, and `tokenizer.json`. Then run
 `training/names.py`. `npm run measure -- names` shows how well it reads the sheets in `scoresheets/names.json`.
 
-**Check its licence before publishing.** That copy says MIT, but Microsoft's own page for the model states none, and it
-was trained on the IAM handwriting database, which has terms of its own.
+**It is not published.** That copy says MIT, but Microsoft's own page for the model states none, and it was trained on
+the IAM handwriting database, which has terms of its own. So git ignores `public/names`. The app reads names only where
+those files are, such as on the development PC, and otherwise asks people to type them. A build made there contains
+the model, so let GitHub make the published one.
 
 ## The data
 

@@ -15,7 +15,13 @@ import { memoryStore, type Store } from '../../src/services/storage';
 
 // These have their own workers, and their own tests.
 vi.mock('../../src/services/recognition/read-cells');
-vi.mock('../../src/services/names/read-names');
+const nameReader = vi.hoisted(() => ({ isThere: true }));
+vi.mock('../../src/services/names/read-names', () => ({
+  get canReadNames() {
+    return nameReader.isThere;
+  },
+  readNames: vi.fn(),
+}));
 vi.mock('../../src/services/reconstruction/find-game');
 vi.mock('../../src/services/position-judge', () => ({
   PositionJudge: class {
@@ -100,6 +106,7 @@ describe('scan screen', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+    nameReader.isThere = true;
   });
 
   const photo = (name = 'sheet.jpg') => new File(['pixels'], name, { type: 'image/jpeg' });
@@ -355,6 +362,21 @@ describe('scan screen', () => {
       await vi.waitFor(() => expect(readNames).toHaveBeenCalledTimes(2));
       // Bob was only a guess.
       expect(vi.mocked(readNames).mock.lastCall?.[0].known).toEqual(['Carla']);
+    });
+
+    it('are typed beside the handwriting if the app has no name reader', async () => {
+      withNames();
+      nameReader.isThere = false;
+      vi.mocked(readNames).mockClear();
+      const user = await scan();
+      await screen.findByRole('button', { name: 'e4' });
+      await user.type(nameOf('White'), 'Carla');
+      await user.click(screen.getByRole('link', { name: 'Scan' }));
+      expect(await screen.findByRole('img', { name: "White's name on the sheet" })).toBeInTheDocument();
+      expect(nameOf('White')).toHaveValue('Carla');
+      expect(screen.getByText('Type the names as they are on the sheet.')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^Read/ })).not.toBeInTheDocument();
+      expect(readNames).not.toHaveBeenCalled();
     });
 
     it('can be typed if they cannot be read', async () => {

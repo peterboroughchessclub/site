@@ -125,9 +125,10 @@ export function HomePage() {
       <OfflineSection />
 
       <p className={styles.credits}>
-        Analysis by <a href="https://github.com/nmrugg/stockfish.js">Stockfish</a>, free software under the{' '}
-        <a href={`${import.meta.env.BASE_URL}engines/COPYING.txt`}>GPL-3.0</a>.{' '}
-        <a href="https://github.com/peterboroughchessclub/site/tree/main/Chess_score_sheet_eater">Source of this app</a>
+        This app and <a href="https://github.com/nmrugg/stockfish.js">Stockfish</a>, which analyses the positions, are free
+        software under the <a href={`${import.meta.env.BASE_URL}engines/COPYING.txt`}>GPL-3.0</a>, without any warranty.{' '}
+        <a href="https://github.com/peterboroughchessclub/site/tree/main/Chess_score_sheet_eater">Source of this app</a>.{' '}
+        <a href={`${import.meta.env.BASE_URL}licences.txt`}>Other software in it</a>.
       </p>
     </div>
   );

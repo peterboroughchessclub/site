@@ -361,7 +361,7 @@ was left, and 1 of 1,068 cells changed between written and empty.
 **"Check with my AI"** makes a picture of the moves in doubt and a question to go with it. The user takes both to Claude,
 ChatGPT or another AI, and pastes the answer. How well any AI reads these moves has not been measured.
 
-**An upload service** is ready in `server`, but not online.
+**An upload service** (`server`) is online since 29 December 2026. The app does not use it yet: the privacy notice comes first.
 
 ### Afterwards: part of the club's website
 The app moved to the folder `Chess_score_sheet_eater` in the website's repository, and is published with it. It has its own
@@ -377,5 +377,6 @@ GitHub Pages would answer "not found" to someone who opens `/board` directly.
 
 1. Try it on a real phone: camera, dragging corners, memory, speed.
 2. Whole-game analysis.
-3. Settle the licence of the model that reads names. (Permission for the training data was reported on 29 December 2026.)
+3. Settle the licence of the model that reads names, or find another. Until then the published app is without it.
+   (Permission for the training data was reported on 29 December 2026.)
 4. More sheets, above all pairs of your own.

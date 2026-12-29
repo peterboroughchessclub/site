@@ -325,6 +325,8 @@ Photos of a deleted game are removed when the app next starts, because a deletio
   in a worker of its own.
 - The model is 64 MB, far larger than the rest of the app. It is fetched when a name is first read, and only after the
   moves, so that a phone does not hold two models in memory at once.
+- The published app is built without that model, because its licence is unclear. `vite.config.ts` looks whether the files
+  are there, and `canReadNames` tells the screens. Without them, people type the names beside the handwriting.
 
 ## What may leave the device
 

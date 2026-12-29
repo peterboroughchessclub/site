@@ -1,6 +1,9 @@
 /** Reads the players' names above the moves. Nothing leaves the device. */
 import type { NameReply, NameRequest } from './messages';
 
+/** Whether the model is there, see vite.config.ts. If not, names are typed. */
+export const canReadNames = import.meta.env.VITE_NAME_READER as unknown as boolean;
+
 export type FoundNames = Extract<NameReply, { type: 'read' }>['names'];
 
 /** The files are large (about 64 MB), so they are fetched when a name is first read. */

@@ -12,5 +12,7 @@ dist
 /training/data
 /training/.venv
 /training/runs
+# The name reader's model. Its licence is unclear, so it is not published.
+/public/names
 __pycache__/
 .wrangler

@@ -53,14 +53,18 @@ Then open http://localhost:5173/Chess_score_sheet_eater/.
 - [Training](training/README.md): how the handwriting model was made, and how to make it again
 - [Upload service](server/README.md): how to receive verified sheets from others, and what to settle first
 
-## Licence note
+## Licence
 
-`public/engines` contains Stockfish.js, which is GPL-3.0 (see `COPYING.txt` there). Its source is at
-https://github.com/nmrugg/stockfish.js. This matters if you distribute the app.
+Copyright (C) 2026 the authors of Chess_score_sheet_eater. This program is free software: you can redistribute it and
+change it under the terms of version 3 of the GNU General Public License. It comes without any warranty. See
+[LICENSE](LICENSE). This covers this folder, not the rest of the club's website.
 
-The handwriting model was trained on other people's data, used with permission. The model that reads names comes from
-elsewhere, and its licence is not fully clear:
-see [training/README.md](training/README.md).
+- **Why this one:** the app contains Stockfish.js (`public/engines`), which is GPL-3.0. Its source is at
+  https://github.com/nmrugg/stockfish.js.
+- **Other packages** keep their own licences, all compatible with it. The build lists them in `licences.txt`.
+- **The handwriting model** (`public/reader`) was trained on other people's data, used with permission.
+- **The model that reads names is not here**, because its licence is unclear. Without it, people type the names. See
+  [training/README.md](training/README.md).
 
 ## Current limits
 

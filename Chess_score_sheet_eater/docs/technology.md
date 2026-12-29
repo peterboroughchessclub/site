@@ -38,8 +38,8 @@ every build. It ships in several builds:
 We use **lite, single-threaded**, which is also its author's recommendation. It works on any
 static host. It is weaker than the full engine but still far stronger than any human.
 
-**Licence:** Stockfish is GPL-3.0. Using it privately is unrestricted. If you distribute the
-app, expect to have to offer its source under compatible terms. Decide before publishing it.
+**Licence:** Stockfish is GPL-3.0. Whoever distributes an app with it has to offer the source
+under compatible terms, so this app is GPL-3.0 as well. See [LICENSE](../LICENSE).
 
 ### OpenCV.js 5.0.0-release.1 (in use since Stage 3)
 A large C++ image library compiled to WASM, from the `@techstark/opencv-js` package (Apache-2.0).

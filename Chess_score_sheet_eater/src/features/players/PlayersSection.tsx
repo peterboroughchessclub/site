@@ -1,6 +1,7 @@
 import { Button } from '../../components/Button';
 import { GrayCanvas } from '../../components/GrayCanvas';
 import type { Players } from '../../services/names/messages';
+import { canReadNames } from '../../services/names/read-names';
 import type { GrayImage } from '../../services/scoresheet/pipeline';
 import { PlayerName } from './PlayerName';
 import styles from './PlayersSection.module.css';
@@ -31,7 +32,7 @@ export function PlayersSection({ images, status, onRead }: PlayersSectionProps) 
           </div>
         ))}
       </div>
-      {images ? (
+      {images && canReadNames && (
         <p className={styles.status} role="status">
           {status === 'reading' && 'Reading the names. The first time, this takes a 64 MB download.'}
           {status === 'failed' && 'The names could not be read. Check your connection, or type them.'}
@@ -39,9 +40,9 @@ export function PlayersSection({ images, status, onRead }: PlayersSectionProps) 
             <Button onClick={onRead}>{status === 'waiting' ? 'Read the names' : 'Read them again'}</Button>
           )}
         </p>
-      ) : (
-        <p className={styles.status}>The names could not be found on this form, so type them here.</p>
       )}
+      {images && !canReadNames && <p className={styles.status}>Type the names as they are on the sheet.</p>}
+      {!images && <p className={styles.status}>The names could not be found on this form, so type them here.</p>}
     </section>
   );
 }
