@@ -4,7 +4,7 @@ import { defineConfig, globalIgnores } from 'eslint/config';
 import tseslint from 'typescript-eslint';
 
 export default defineConfig(
-  globalIgnores(['dist', 'node_modules', 'public/engines', 'scoresheets', 'training']),
+  globalIgnores(['dist', 'node_modules', 'public/engines', 'scoresheets', 'training', '**/.wrangler']),
   js.configs.recommended,
   tseslint.configs.strict,
   reactHooks.configs.flat.recommended,

@@ -58,7 +58,8 @@ Then open http://localhost:5173/Chess_score_sheet_eater/.
 `public/engines` contains Stockfish.js, which is GPL-3.0 (see `COPYING.txt` there). Its source is at
 https://github.com/nmrugg/stockfish.js. This matters if you distribute the app.
 
-The handwriting model was trained on data whose licence is not fully clear. Settle that before publishing it:
+The handwriting model was trained on other people's data, used with permission. The model that reads names comes from
+elsewhere, and its licence is not fully clear:
 see [training/README.md](training/README.md).
 
 ## Current limits

@@ -94,7 +94,8 @@ function VerifyForm({ gameId, index, sheet, found, onSent, onClose }: VerifyForm
   const [picture, setPicture] = useState<{ blob: Blob; url: string } | null>(null);
   const [checked, setChecked] = useState(false);
   const [nameless, setNameless] = useState(false);
-  const [permission, setPermission] = useState<'own' | 'given' | null>(null);
+  const [writer, setWriter] = useState<'me' | 'other' | null>(null);
+  const [permitted, setPermitted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -122,7 +123,13 @@ function VerifyForm({ gameId, index, sheet, found, onSent, onClose }: VerifyForm
     };
   }, [photo, reading]);
 
-  const ready = picture !== null && checked && nameless && permission !== null && !busy;
+  const ready = picture !== null && checked && nameless && writer !== null && permitted && !busy;
+
+  /** Permission for one person's handwriting is not permission for another's. */
+  function chooseWriter(next: 'me' | 'other') {
+    if (next !== writer) setPermitted(false);
+    setWriter(next);
+  }
 
   function makeFile(blob: Blob): Blob {
     const description = describeSheet({
@@ -135,7 +142,7 @@ function VerifyForm({ gameId, index, sheet, found, onSent, onClose }: VerifyForm
       moves: found.moves,
       sheet: index,
       cells: reading.cells,
-      writer: permission === 'own' ? ownWriterId() : null,
+      writer: writer === 'me' ? ownWriterId() : null,
     });
     return packSheet(description, blob);
   }
@@ -182,22 +189,38 @@ function VerifyForm({ gameId, index, sheet, found, onSent, onClose }: VerifyForm
           <input
             type="radio"
             name="writer"
-            checked={permission === 'own'}
-            onChange={() => setPermission('own')}
+            checked={writer === 'me'}
+            onChange={() => chooseWriter('me')}
           />
-          I did, and it may be used to test and train the reader.
+          I did
         </label>
         <label className={styles.choice}>
           <input
             type="radio"
             name="writer"
-            checked={permission === 'given'}
-            onChange={() => setPermission('given')}
+            checked={writer === 'other'}
+            onChange={() => chooseWriter('other')}
           />
-          Someone else, who agreed that it may be used for that.
+          Someone else
         </label>
-        <p className={styles.hint}>If the writer is under 18, a parent or guardian has to agree too.</p>
       </fieldset>
+      <label className={styles.permission}>
+        <input
+          type="checkbox"
+          checked={permitted}
+          disabled={writer === null}
+          onChange={(event) => setPermitted(event.target.checked)}
+        />
+        <span>
+          <strong>
+            {writer === 'other'
+              ? 'The person who wrote this sheet gives permission'
+              : 'I give permission'}
+          </strong>{' '}
+          to keep this picture and its moves, and to use them to test and train the reader, which is public. If the writer is
+          under 18, a parent or guardian agrees too.
+        </span>
+      </label>
       {error && <Notice tone="error">{error}</Notice>}
       {saved && <Notice>Saved to your downloads. Nothing was sent.</Notice>}
       <div className={styles.actions}>
@@ -214,7 +237,10 @@ function VerifyForm({ gameId, index, sheet, found, onSent, onClose }: VerifyForm
       {canSend && (
         <p className={styles.hint}>
           Sending puts it in private storage, where only the maker of this app can see it. You can delete it here
-          later, but a reader that has already learned from it cannot unlearn it.
+          later, but a reader that has already learned from it cannot unlearn it.{' '}
+          <a href="/score-sheet-privacy/" target="_blank" rel="noreferrer">
+            What happens to your sheet
+          </a>
         </p>
       )}
     </div>

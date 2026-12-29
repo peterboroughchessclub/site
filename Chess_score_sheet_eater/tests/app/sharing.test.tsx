@@ -152,7 +152,17 @@ describe('a verified sheet', () => {
     await user.click(screen.getByLabelText(/shows no names/));
     expect(screen.getByRole('button', { name: 'Save the file' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Send it' })).toBeDisabled();
-    await user.click(screen.getByLabelText(/Someone else, who agreed/));
+    // This page belongs to the website, not to the app: docs/score-sheet-privacy.md.
+    expect(screen.getByRole('link', { name: 'What happens to your sheet' })).toHaveAttribute('href', '/score-sheet-privacy/');
+    expect(screen.getByRole('checkbox', { name: /permission/ })).toBeDisabled();
+    await user.click(screen.getByRole('radio', { name: 'I did' }));
+    await user.click(screen.getByRole('checkbox', { name: /^I give permission/ }));
+    expect(screen.getByRole('button', { name: 'Send it' })).toBeEnabled();
+    // For someone else's handwriting it has to be asked again.
+    await user.click(screen.getByRole('radio', { name: 'Someone else' }));
+    expect(screen.getByRole('button', { name: 'Send it' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save the file' })).toBeDisabled();
+    await user.click(screen.getByRole('checkbox', { name: /^The person who wrote this sheet gives permission/ }));
   }
 
   it('becomes a file, once everything is confirmed', async () => {

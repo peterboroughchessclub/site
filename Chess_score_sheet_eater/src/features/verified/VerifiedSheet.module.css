@@ -60,6 +60,16 @@
   gap: 0.625rem;
 }
 
+.permission {
+  display: flex;
+  align-items: baseline;
+  gap: 0.625rem;
+  padding: 0.75rem;
+  border: 1px solid var(--ink);
+  border-radius: var(--radius);
+}
+
+.permission input,
 .choice input {
   flex: none;
   width: auto;

@@ -86,10 +86,9 @@ The Handwritten Chess Scoresheet dataset (HCS): 211 pages from 158 games, with 1
 > O. Eicher, D. Farmer, Y. Li, N. Majid. *Handwritten Chess Scoresheet Recognition Using a Convolutional
 > BiLSTM Network.* Springer, 2021, pages 245–259.
 
-**Settle the licence before publishing the model.** The authors call the data "public and free to use for
-researchers". The copy on Hugging Face says CC BY 3.0, but was not uploaded by them, and the labels state
-no licence. For an experiment on your own computer that is no obstacle. For a public or commercial app,
-ask the authors.
+**Permission.** The authors call the data "public and free to use for researchers". The copy on Hugging Face says
+CC BY 3.0, but was not uploaded by them, and the labels state no licence. The owner of this project reported on 29 December 2026 that permission was given to use it here. Keep
+the written answer: it is the only proof.
 
 Two limits come from this data:
 

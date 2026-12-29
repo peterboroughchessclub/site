@@ -96,7 +96,7 @@ probabilities can score any spelling directly.
 | Convolutions only, no recurrent layer | A recurrent layer also learns which moves are common. Our search knows chess better, and that habit would spoil descriptive notation |
 | PyTorch on the processor | No graphics card needed: about an hour |
 
-**Licence: open question.** The authors call the data free for researchers. Ask them before publishing the app.
+**Licence:** the authors call the data free for researchers. Permission to use it here was reported on 29 December 2026.
 Details and credit are in [training/README.md](../training/README.md).
 
 ### Tesseract.js 7 (only in the measurements)
@@ -115,4 +115,4 @@ These are part of the browser, so there is nothing to install, and nothing leave
 | **Web Share** | Opens the phone's own share menu with the PGN | Copy or download, which are always there | Missing in some browsers on computers |
 
 **To try it on your phone you need https.** Over plain http the browser offers neither offline use nor the share
-menu. Any static host with https will do, but settle the licence question above before making it public.
+menu. Any static host with https will do, and the club's website is one.

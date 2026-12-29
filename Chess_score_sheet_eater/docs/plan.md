@@ -354,7 +354,8 @@ sheets were written by one person**, on both sides of that division. So the figu
 people will see. Sheets by other writers, used only for testing, will show the real figure.
 
 **"Save as verified sheet"** appears when no move is in doubt. It keeps only the grid, so names, date and
-surroundings are gone, and asks who wrote the sheet and whether that person agrees. On all nine readable sheets no name
+surroundings are gone, and asks who wrote the sheet. Permission is a box of its own, for saving
+as well as sending, and has to be ticked again if the writer changes. The service refuses a sheet without it. On all nine readable sheets no name
 was left, and 1 of 1,068 cells changed between written and empty.
 
 **"Check with my AI"** makes a picture of the moves in doubt and a question to go with it. The user takes both to Claude,
@@ -376,5 +377,5 @@ GitHub Pages would answer "not found" to someone who opens `/board` directly.
 
 1. Try it on a real phone: camera, dragging corners, memory, speed.
 2. Whole-game analysis.
-3. Settle the licence of the training data before publishing anything.
+3. Settle the licence of the model that reads names. (Permission for the training data was reported on 29 December 2026.)
 4. More sheets, above all pairs of your own.
