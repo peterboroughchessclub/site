@@ -34,6 +34,16 @@ training\.venv\Scripts\python training\update.py drop 1a2b     # no good: delete
 
 The first letters of its long number are enough.
 
+**"THE APP GOT IT WRONG"** means that someone gave up on it. These are the most useful sheets, but their moves are only the app's
+guess. Read the picture, work out the game, and give its moves. Then `review` again, and look at `.cells.png` as for the others:
+
+```powershell
+training\.venv\Scripts\python training\update.py solve 5e6f --moves "1. e4 c6 2. d4 d5" --skip 9b
+```
+
+`--skip` is for cells that hold no move of the game. If no grid is found on it, the sheet cannot be used yet: it shows what
+`src/core/scoresheet/find-form.ts` has to learn. Improve that, or drop the sheet within the 12 months of the privacy notice.
+
 ### 3. Add the good ones, each for one use
 
 ```powershell

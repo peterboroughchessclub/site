@@ -3,6 +3,7 @@
     python training/update.py collect                 fetch new sheets, and remove withdrawn ones
     python training/update.py review                  make a picture of each, to check it
     python training/update.py add ID --use test       use one, for testing or for training
+    python training/update.py solve ID --moves "..."   give the moves of a sheet that the app got wrong
     python training/update.py drop ID                 delete one that is no good
     python training/update.py measure                 how good is the reader now?
     python training/update.py train                   make a new reader, and compare it with the present one
@@ -178,10 +179,19 @@ def review() -> None:
     for path in waiting:
         sheet, _ = read(path)
         looked = json.loads(path.with_suffix(".cells.json").read_text(encoding="utf8"))
-        draw_cells(looked["cells"], path.with_suffix(".cells.raw").read_bytes(), path.with_suffix(".cells.png"))
+        if looked["cells"]:
+            draw_cells(looked["cells"], path.with_suffix(".cells.raw").read_bytes(), path.with_suffix(".cells.png"))
         before = writers.get(sheet["writer"])
         print(f"\n{path.stem}")
-        print(f"  {len(sheet['moves'])} moves, {sheet['form']}, {sheet['notation']}, saved on {sheet['savedOn']}")
+        rows = "+".join(str(count) for count in looked["rows"]) or "none found"
+        print(f"  {len(sheet['moves'])} moves, rows in each block: {rows}, {sheet['notation']}, saved on {sheet['savedOn']}")
+        if sheet.get("result") == "wrong":
+            print("  THE APP GOT IT WRONG, or the sender gave up. Its moves are only the app's guess.")
+            if not looked["rows"]:
+                print("  Even now no grid is found. Keep it to improve src/core/scoresheet/find-form.ts.")
+            else:
+                print("  Its .cells.png shows what the reader sees in each written cell, which may well be wrong.")
+                print("  Read the picture, then 'solve' it with the moves really played, and 'review' again.")
         if sheet["version"] < PUBLIC_SINCE:
             print("  NOT USABLE: the writer did not agree that it becomes public. Drop it.")
         if looked["problem"]:
@@ -196,7 +206,8 @@ def review() -> None:
         if odd:
             print("  Look well at:", "; ".join(odd))
         print(f"  Look at {path.with_suffix('.jpg').relative_to(ROOT)}: no names or anything else private?")
-        print(f"  Look at {path.with_suffix('.cells.png').relative_to(ROOT)}: does each cell say what is under it?")
+        if looked["cells"]:
+            print(f"  Look at {path.with_suffix('.cells.png').relative_to(ROOT)}: does each cell say what is under it?")
 
 
 def draw_cells(cells: list[dict], raw: bytes, target: Path) -> None:
@@ -216,11 +227,40 @@ def draw_cells(cells: list[dict], raw: bytes, target: Path) -> None:
     page.save(target)
 
 
+def solve(start: str, text: str, skip: str, notation: str | None) -> None:
+    """Turns a sheet that went wrong into one like the others, once someone has read it."""
+    path = find_incoming(start)
+    sheet, photo = read(path)
+    looked = path.with_suffix(".cells.json")
+    if not looked.exists():
+        raise SystemExit("Run 'review' first, and look at the pictures.")
+    grid = json.loads(looked.read_text(encoding="utf8"))["grid"]
+    if grid is None:
+        raise SystemExit("The app finds no grid on this sheet, so it cannot be used yet.")
+    moves = [move for move in re.sub(r"\d+\.+", " ", text).split() if move not in ("*", "1-0", "0-1", "1/2-1/2")]
+    skipped = {cell for cell in skip.split(",") if cell}
+    # The next move goes in the next cell, except where someone skipped one.
+    cells: dict[str, int] = {}
+    index = 0
+    for ply in range(len(moves)):
+        while f"{index // 2 + 1}{'wb'[index % 2]}" in skipped:
+            index += 1
+        cells[f"{index // 2 + 1}{'wb'[index % 2]}"] = ply
+        index += 1
+    solved = {**sheet, **grid, "result": "right", "moves": moves, "cells": cells, "unlike": []}
+    solved["notation"] = notation or sheet["notation"]
+    path.write_bytes(json.dumps(solved).encode() + b"\n" + photo)
+    looked.unlink()
+    print(f"{len(moves)} moves. Now 'review' again: each cell has to say the move below it.")
+
+
 def add(start: str, use: str, writer: str | None, written: str, leave_out: str) -> None:
     path = find_incoming(start)
     sheet, photo = read(path)
     record = read_record()
     sheets = record["sheets"]
+    if sheet.get("result") == "wrong":
+        raise SystemExit("The app got this one wrong. First 'solve' it with the moves really played.")
     if sheet["version"] < PUBLIC_SINCE:
         raise SystemExit("The writer did not agree that this sheet becomes public.")
     if any(own.get("id") == sheet["id"] for own in sheets.values()):
@@ -274,7 +314,7 @@ def add(start: str, use: str, writer: str | None, written: str, leave_out: str) 
 
     sheets[str(number)] = {
         "use": use,
-        "form": sheet["form"],
+        "form": sheet["form"] if isinstance(sheet["form"], str) else "other",
         "writer": writer,
         "verified": f"whoever sent it, {sheet['savedOn']}, and looked at on {date.today()}",
         "permission": f"{sheet['permission']}, to publish",
@@ -399,6 +439,11 @@ def main() -> None:
     adding.add_argument("--writer", help="a code for whoever wrote it; never a name")
     adding.add_argument("--written", default="", help="for training, what is really there: 12w=cd5,14b=Nd7")
     adding.add_argument("--leave-out", default="", help="cells that are not clear: 7b,9w")
+    solving = commands.add_parser("solve")
+    solving.add_argument("id")
+    solving.add_argument("--moves", required=True, help='the whole game: "1. e4 e5 2. Nf3"')
+    solving.add_argument("--skip", default="", help="cells left empty, or crossed out: 12b,20w")
+    solving.add_argument("--notation", choices=["algebraic", "descriptive"], help="if the app took it for the other")
     commands.add_parser("drop").add_argument("id")
     measuring = commands.add_parser("measure")
     measuring.add_argument("--save", metavar="WHY", help="add the result to measure/results.json")
@@ -414,6 +459,8 @@ def main() -> None:
             review()
         case "add":
             add(options.id, options.use, options.writer, options.written, options.leave_out)
+        case "solve":
+            solve(options.id, options.moves, options.skip, options.notation)
         case "drop":
             stem = find_incoming(options.id).stem
             forget_incoming(stem)

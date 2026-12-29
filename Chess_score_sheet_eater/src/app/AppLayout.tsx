@@ -1,5 +1,6 @@
 import { NavLink, Outlet } from 'react-router';
 import { Icon, type IconName } from '../components/Icon';
+import { NewVersion } from './NewVersion';
 import styles from './AppLayout.module.css';
 
 const SCREENS: readonly { to: string; label: string; icon: IconName }[] = [
@@ -26,6 +27,7 @@ export function AppLayout() {
         </nav>
       </header>
       <main className={styles.main}>
+        <NewVersion />
         <Outlet />
       </main>
     </div>

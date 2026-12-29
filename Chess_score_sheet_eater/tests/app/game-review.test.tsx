@@ -62,7 +62,7 @@ function Moves({ sheets, start }: { sheets: MoveCell[][]; start: Decisions }) {
       ready
       decisions={decisions}
       onDecide={setDecisions}
-      whenSure={() => null}
+      below={() => null}
       onFound={onFound}
     />
   );

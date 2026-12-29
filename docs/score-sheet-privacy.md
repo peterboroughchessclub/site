@@ -22,8 +22,9 @@ You can choose to press **Send it**. That helps the app to read more people's ha
 
 **What we receive**
 
-- the part of the photo with the moves, with the rest painted over
+- the part of the photo with the moves, with the rest painted over. The app shows you that part first
 - the moves, and where they are on the sheet
+- whether you found all moves right, or the app got it wrong
 - the date, and whether you wrote the sheet or someone else did
 - if you wrote it, a random code that is the same for all sheets sent from your browser
 

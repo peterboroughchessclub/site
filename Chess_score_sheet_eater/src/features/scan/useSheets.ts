@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { FormId, Quad } from '../../core/scoresheet/layout';
+import { choiceOf, type FormChoice, type Quad } from '../../core/scoresheet/layout';
 import type { SheetReading } from '../../services/scoresheet/pipeline';
 import { SheetReader } from '../../services/scoresheet/sheet-reader';
 import type { SavedSheet } from '../../services/storage';
@@ -78,7 +78,7 @@ export function useSheets(saved: readonly SavedSheet[]) {
         await reader.open(sheet.photo);
       }
       const reading = await work();
-      const grid = { form: reading.form.id, corners: reading.blocks.map(({ corners }) => corners) };
+      const grid = { form: choiceOf(reading.form), corners: reading.blocks.map(({ corners }) => corners) };
       const { photo, steps } = sheet;
       const changed = rememberSheet({ photo, steps, reading, grid });
       return sheets.map((other) => (other.photo === photo ? changed : other));
@@ -91,8 +91,8 @@ export function useSheets(saved: readonly SavedSheet[]) {
     error,
     add: (photo: Blob) => start(async () => [...sheets, await read({ photo, grid: null })]),
     remove: (sheet: Sheet) => setSheets(sheets.filter((other) => other !== sheet)),
-    adjust: (sheet: Sheet, corners: readonly Quad[]) =>
-      change(sheet, () => reader.adjust(sheet.reading.form.id, corners)),
-    chooseForm: (sheet: Sheet, form: FormId) => change(sheet, () => reader.useForm(form)),
+    adjust: (sheet: Sheet, form: FormChoice, corners: readonly Quad[]) =>
+      change(sheet, () => reader.adjust(form, corners)),
+    chooseForm: (sheet: Sheet, form: FormChoice) => change(sheet, () => reader.useForm(form)),
   };
 }

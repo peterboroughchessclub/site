@@ -21,8 +21,8 @@ interface MovesSectionProps {
   onDecide: (decisions: Decisions) => void;
   /** Called for each new game, and when the user confirms some of its moves. */
   onFound: (found: FoundGame, decisions: Decisions) => void;
-  /** What to show below a game in which no move is in doubt. */
-  whenSure: (found: FoundGame) => ReactNode;
+  /** What to show below the moves. There is no game while it is being searched, or if none was found. */
+  below: (found: FoundGame | null) => ReactNode;
 }
 
 /**
@@ -68,7 +68,6 @@ export function MovesSection(props: MovesSectionProps) {
           onEnd={reading.endBefore}
           onRestoreEnd={reading.restoreEnd}
           onNotation={reading.setNotation}
-          whenSure={props.whenSure(found)}
         />
       ) : (
         <>
@@ -82,6 +81,7 @@ export function MovesSection(props: MovesSectionProps) {
           <CellTable cells={sheets[shown] ?? []} />
         </>
       )}
+      {!progress && props.below(found && found.conflict <= DIFFERENT_GAMES && found.moves.length > 0 ? found : null)}
     </>
   );
 }

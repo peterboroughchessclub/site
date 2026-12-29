@@ -1,14 +1,19 @@
-import { useCallback, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useRef, useState } from 'react';
+import { BlobImage } from '../../components/BlobImage';
 import { Button } from '../../components/Button';
 import {
   FORMS,
+  MOST_BLOCKS,
+  MOST_ROWS,
   moveRange,
+  movesOnly,
+  type BlockForm,
   type Form,
-  type FormId,
-  type Point,
+  type FormChoice,
   type Quad,
 } from '../../core/scoresheet/layout';
 import type { SheetBlock } from '../../services/scoresheet/pipeline';
+import { CornerHandles, toPoints } from './CornerHandles';
 import styles from './GridOverlay.module.css';
 
 interface GridOverlayProps {
@@ -16,92 +21,68 @@ interface GridOverlayProps {
   form: Form;
   blocks: readonly SheetBlock[];
   startAdjusting: boolean;
-  onAdjust: (corners: readonly Quad[]) => void;
-  onChooseForm: (form: FormId) => void;
+  /** Called when the user starts to adjust. */
+  onStart: () => void;
+  /** Called with the blocks as the user wants them. */
+  onAdjust: (form: FormChoice, corners: readonly Quad[]) => void;
+  /** Looks for the grid again: for one known form, or for any. */
+  onFind: (form: FormChoice) => void;
 }
 
-const CORNERS = ['Top left', 'Top right', 'Bottom right', 'Bottom left'];
-const ARROWS: Readonly<Record<string, Point>> = {
-  ArrowLeft: { x: -1, y: 0 },
-  ArrowRight: { x: 1, y: 0 },
-  ArrowUp: { x: 0, y: -1 },
-  ArrowDown: { x: 0, y: 1 },
-};
+/** A block as people see it: its moves, without header or numbers. */
+interface OwnBlock {
+  readonly form: BlockForm;
+  readonly corners: Quad;
+}
 
-/** The photo with the detected grid on top, and corners that can be dragged. */
-export function GridOverlay({
-  photo,
-  form,
-  blocks,
-  startAdjusting,
-  onAdjust,
-  onChooseForm,
-}: GridOverlayProps) {
+const ANY = 'any';
+const ROWS = Array.from({ length: MOST_ROWS - 4 }, (_, index) => index + 5);
+
+/** The photo with the grid on top. Blocks can be moved, added and removed, and have any number of rows. */
+export function GridOverlay({ photo, form, blocks, startAdjusting, onStart, onAdjust, onFind }: GridOverlayProps) {
   const frame = useRef<HTMLDivElement>(null);
   const [adjusting, setAdjusting] = useState(startAdjusting);
   const [chosen, setSelected] = useState(0);
   // Another form may have fewer blocks.
   const selected = Math.min(chosen, blocks.length - 1);
-  /** Corners being moved. Tied to the blocks they came from, so a new result replaces them. */
-  const [draft, setDraft] = useState<{ blocks: readonly SheetBlock[]; corners: Quad[] } | null>(
-    null,
-  );
-
-  // A URL for a Blob keeps it in memory until it is revoked. A ref function runs when the
-  // element appears, and the function it returns when it goes.
-  const showPhoto = useCallback(
-    (image: HTMLImageElement) => {
-      const url = URL.createObjectURL(photo);
-      image.src = url;
-      return () => URL.revokeObjectURL(url);
-    },
-    [photo],
-  );
-
+  /** Tied to the blocks it came from, so a new result replaces it. */
+  const [draft, setDraft] = useState<{ blocks: readonly SheetBlock[]; corners: Quad } | null>(null);
   const moving = draft?.blocks === blocks ? draft.corners : null;
-  const corners = moving ?? blocks.map((block) => block.corners);
 
-  function moveCorner(corner: number, to: Point): Quad[] {
-    const next = corners.map((quad, block) =>
-      block === selected ? replaceCorner(quad, corner, to) : quad,
+  const own = blocks.map((block, index): OwnBlock => {
+    const full = form.blocks[index] as BlockForm;
+    return { form: movesOnly(full), corners: cornersOfMoves(full, block) };
+  });
+  const current = own[selected];
+
+  function change(next: readonly OwnBlock[]) {
+    onAdjust(
+      next.map((block) => block.form),
+      next.map((block) => block.corners),
     );
-    setDraft({ blocks, corners: next });
-    return next;
   }
 
-  function handlePointerMove(event: PointerEvent, corner: number) {
-    const box = frame.current?.getBoundingClientRect();
-    if (!box || !event.currentTarget.hasPointerCapture(event.pointerId)) return;
-    moveCorner(corner, {
-      x: clamp((event.clientX - box.left) / box.width),
-      y: clamp((event.clientY - box.top) / box.height),
-    });
-  }
-
-  function handleKeyDown(event: KeyboardEvent, corner: number, { x, y }: Point) {
-    const arrow = ARROWS[event.key];
-    if (!arrow) return;
-    event.preventDefault();
-    const step = event.shiftKey ? 0.01 : 0.002;
-    onAdjust(moveCorner(corner, { x: clamp(x + arrow.x * step), y: clamp(y + arrow.y * step) }));
+  function addBlock() {
+    const last = own.at(-1);
+    if (!last) return;
+    setSelected(own.length);
+    change([...own, { form: last.form, corners: besideOf(last.corners) }]);
   }
 
   return (
     <>
       <div className={styles.toolbar}>
-        <Button aria-pressed={adjusting} onClick={() => setAdjusting(!adjusting)}>
+        <Button aria-pressed={adjusting} onClick={() => {
+            if (!adjusting) onStart();
+            setAdjusting(!adjusting);
+          }}>
           {adjusting ? 'Done adjusting' : 'Adjust grid'}
         </Button>
         {adjusting && (
           <label className={styles.form}>
-            Form
-            <select
-              value={form.id}
-              onChange={(event) => {
-                const next = FORMS.find(({ id }) => id === event.target.value);
-                if (next) onChooseForm(next.id);
-              }}
-            >
+            Find
+            <select value={form.id === 'other' ? ANY : form.id} onChange={({ target }) => onFind(choice(target.value))}>
+              <option value={ANY}>Any grid</option>
               {FORMS.map(({ id, name }) => (
                 <option key={id} value={id}>
                   {name}
@@ -110,28 +91,49 @@ export function GridOverlay({
             </select>
           </label>
         )}
-        {adjusting && (
+      </div>
+      {adjusting && current && (
+        <div className={styles.adjust}>
+          <p className={styles.hint}>
+            Choose a block, then drag its corners around the moves only, from the first row to the last. Leave out
+            the header and the printed numbers.
+          </p>
           <div className={styles.choices} role="group" aria-label="Block to adjust">
             {blocks.map((_, block) => (
-              <Button
-                key={block}
-                aria-pressed={block === selected}
-                onClick={() => setSelected(block)}
-              >
+              <Button key={block} aria-pressed={block === selected} onClick={() => setSelected(block)}>
                 {moveRange(form, block)}
               </Button>
             ))}
+            {blocks.length < MOST_BLOCKS && <Button onClick={addBlock}>Add a block</Button>}
           </div>
-        )}
-      </div>
+          <div className={styles.toolbar}>
+            <label className={styles.form}>
+              Rows in this block
+              <select
+                value={current.form.rows}
+                onChange={({ target }) =>
+                  change(own.with(selected, { ...current, form: { ...current.form, rows: Number(target.value) } }))
+                }
+              >
+                {ROWS.map((rows) => (
+                  <option key={rows}>{rows}</option>
+                ))}
+              </select>
+            </label>
+            {blocks.length > 1 && (
+              <Button onClick={() => change(own.toSpliced(selected, 1))}>Remove this block</Button>
+            )}
+          </div>
+        </div>
+      )}
 
       <div ref={frame} className={styles.frame}>
-        <img ref={showPhoto} alt="Scoresheet" />
+        <BlobImage blob={photo} alt="Scoresheet" />
         {/* The drawing uses fractions of the photo, stretched to whatever size it is shown. */}
         <svg viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true">
           {blocks.map((block, index) =>
-            moving ? (
-              <polygon key={index} points={toPoints(corners[index] ?? [])} />
+            moving && index === selected ? (
+              <polygon key={index} points={toPoints(moving)} />
             ) : (
               <g key={index} opacity={adjusting && index !== selected ? 0.35 : 1}>
                 {block.nodes.map((line, row) => (
@@ -147,40 +149,35 @@ export function GridOverlay({
             ),
           )}
         </svg>
-        {adjusting &&
-          corners[selected]?.map((point, corner) => (
-            <button
-              key={corner}
-              type="button"
-              className={styles.handle}
-              style={{ left: `${point.x * 100}%`, top: `${point.y * 100}%` }}
-              aria-label={`${CORNERS[corner]} corner. Move with the arrow keys.`}
-              // Capture keeps the drag going when the pointer slips off the small handle.
-              onPointerDown={(event) => event.currentTarget.setPointerCapture(event.pointerId)}
-              onPointerMove={(event) => handlePointerMove(event, corner)}
-              onPointerUp={() => moving && onAdjust(moving)}
-              onKeyDown={(event) => handleKeyDown(event, corner, point)}
-            />
-          ))}
+        {adjusting && current && (
+          <CornerHandles
+            frame={frame}
+            corners={moving ?? current.corners}
+            onMove={(corners) => setDraft({ blocks, corners })}
+            onDone={(corners) => {
+              // A tap moves nothing, so there is nothing to read again.
+              if (corners !== current.corners) change(own.with(selected, { ...current, corners }));
+            }}
+          />
+        )}
       </div>
     </>
   );
 }
 
-/** Corners may lie a little outside the photo, where the sheet was cut off. */
-function clamp(value: number): number {
-  return Math.min(Math.max(value, -0.08), 1.08);
+const choice = (value: string): FormChoice => FORMS.find(({ id }) => id === value)?.id ?? [];
+
+function cornersOfMoves({ firstMove, white, black }: BlockForm, { nodes, corners }: SheetBlock): Quad {
+  const [top, bottom] = [nodes[firstMove], nodes.at(-1)];
+  const [a, b, c, d] = [top?.[white], top?.[black + 1], bottom?.[black + 1], bottom?.[white]];
+  return a && b && c && d ? [a, b, c, d] : corners;
 }
 
-function replaceCorner([a, b, c, d]: Quad, corner: number, to: Point): Quad {
-  return [
-    corner === 0 ? to : a,
-    corner === 1 ? to : b,
-    corner === 2 ? to : c,
-    corner === 3 ? to : d,
-  ];
-}
-
-function toPoints(points: readonly Point[]): string {
-  return points.map(({ x, y }) => `${x},${y}`).join(' ');
+/** To the right of a block, as far as there is room. */
+function besideOf(corners: Quad): Quad {
+  const width = Math.max(...corners.map(({ x }) => x)) - Math.min(...corners.map(({ x }) => x));
+  const room = 1.02 - Math.max(...corners.map(({ x }) => x));
+  const by = Math.min(width * 1.12, room);
+  const [a, b, c, d] = corners.map(({ x, y }) => ({ x: x + by, y }));
+  return a && b && c && d ? [a, b, c, d] : corners;
 }

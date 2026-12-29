@@ -1,5 +1,5 @@
 /** The messages between the page and the scoresheet worker. Both sides import these types. */
-import type { FormId, Quad } from '../../core/scoresheet/layout';
+import type { FormChoice, Quad } from '../../core/scoresheet/layout';
 import type { SheetReading, SheetSteps } from './pipeline';
 
 export interface OpenedSheet {
@@ -9,11 +9,11 @@ export interface OpenedSheet {
 
 export type SheetRequest =
   | { readonly id: number; readonly type: 'open'; readonly photo: Blob }
-  | { readonly id: number; readonly type: 'useForm'; readonly form: FormId }
+  | { readonly id: number; readonly type: 'useForm'; readonly form: FormChoice }
   | {
       readonly id: number;
       readonly type: 'adjust';
-      readonly form: FormId;
+      readonly form: FormChoice;
       readonly corners: readonly Quad[];
     };
 

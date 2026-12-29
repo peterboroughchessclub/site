@@ -6,14 +6,14 @@
  * Each crossing is therefore moved to the line it belongs to. Where none is visible
  * (under a thumb, or outside the photo), its neighbours decide.
  */
-import { lineCount, type Form, type Nodes, type Point } from './layout';
+import { lineCount, type BlockForm, type Nodes, type Point } from './layout';
 
 /** A block of moves after perspective correction, with a margin around it. */
 const MARGIN = 30;
 const BLOCK_WIDTH = 360;
 const ROW_HEIGHT = 36;
 
-export function flatSize(form: Form): { width: number; height: number } {
+export function flatSize(form: BlockForm): { width: number; height: number } {
   return {
     width: BLOCK_WIDTH + 2 * MARGIN,
     height: ROW_HEIGHT * (lineCount(form) - 1) + 2 * MARGIN,
@@ -21,7 +21,7 @@ export function flatSize(form: Form): { width: number; height: number } {
 }
 
 /** Where crossing (line, column) would be if the paper were perfectly flat. */
-export function flatNode(form: Form, line: number, column: number): Point {
+export function flatNode(form: BlockForm, line: number, column: number): Point {
   return {
     x: MARGIN + (form.columns[column]?.at ?? 0) * BLOCK_WIDTH,
     y: MARGIN + line * ROW_HEIGHT,
@@ -42,6 +42,11 @@ export interface SnappedGrid {
  * the paper bends, and only a little on their own.
  */
 const REACH = { row: 30, bend: 40, column: 14 };
+/**
+ * Where someone placed the corners by hand, the first and last line stay near them. All rows look
+ * alike, so only that person knows which one is the first.
+ */
+const PLACED = { reach: 9, perLine: 2 };
 /** The cost of a line shifting differently from the line before it, per pixel squared. */
 const BEND_COST = 0.01;
 const MIN_STRENGTH = 0.3;
@@ -55,11 +60,13 @@ interface Shift {
 /**
  * @param horizontal pixels belonging to horizontal rules, the size of `flatSize`, 0 to 255
  * @param vertical the same for vertical rules
+ * @param placed whether someone placed the corners by hand
  */
 export function snapGrid(
-  form: Form,
+  form: BlockForm,
   horizontal: Uint8Array,
   vertical: Uint8Array,
+  placed = false,
 ): SnappedGrid {
   const { width, height } = flatSize(form);
   const across = (y: number, x: number) => horizontal[y * width + x] ?? 0;
@@ -70,6 +77,9 @@ export function snapGrid(
   // Each list follows one column from top to bottom.
   const lines = Array.from({ length: lineCount(form) }, (_, line) => line);
   const printed = lines.slice(form.firstRule);
+  const limits = printed.map((line) =>
+    placed ? PLACED.reach + PLACED.perLine * Math.min(line, lines.length - 1 - line) : REACH.row,
+  );
   const columnsY = form.columns.map((_, column) =>
     followLines(
       printed.map((line) => {
@@ -78,6 +88,7 @@ export function snapGrid(
         return contrastAt(search, across, REACH.row);
       }),
       REACH.row,
+      limits,
     ),
   );
 
@@ -145,10 +156,16 @@ type Pixel = (position: number, along: number) => number;
  * row where the paper curves. A slip needs a sudden jump, though, and paper bends
  * gradually. This finds the sequence with the most line under it and the least bending.
  *
+ * `limits` says how far each line may shift, if that is less than `reach`.
+ *
  * The method is dynamic programming: the best sequence ending at a given shift extends
  * the best sequence ending at some shift of the previous line, so only those are kept.
  */
-function followLines(contrasts: readonly (readonly number[])[], reach: number): Shift[] {
+function followLines(
+  contrasts: readonly (readonly number[])[],
+  reach: number,
+  limits: readonly number[] = [],
+): Shift[] {
   const shifts = shiftsWithin(reach);
   let totals = shifts.map(() => 0);
   const cameFrom = contrasts.map((contrast, line) => {
@@ -167,6 +184,7 @@ function followLines(contrasts: readonly (readonly number[])[], reach: number): 
       return best;
     });
     totals = shifts.map((shift, index) => {
+      if (Math.abs(shift) > (limits[line] ?? reach)) return -Infinity;
       const from = choices[index] ?? 0;
       const bend = line === 0 ? 0 : BEND_COST * (shift - (shifts[from] ?? 0)) ** 2;
       const before = line === 0 ? 0 : (previous[from] ?? 0);

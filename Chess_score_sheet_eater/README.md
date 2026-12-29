@@ -73,7 +73,7 @@ change it under the terms of version 3 of the GNU General Public License. It com
 - Games are saved in this browser only. Export the ones you could not bear to lose.
 - It has not been tried on a real phone yet.
 - Analysis is one position at a time: blunders are not marked across a whole game.
-- The scanner knows two printed forms: 3 blocks of 20 moves, and 2 blocks of 27. See `FORMS` in
+- The scanner works out the blocks, rows and columns of any form with ruled lines. Two forms are measured exactly, see `FORMS` in
   `src/core/scoresheet/layout.ts` to add another.
 - Empty cells after the last move are sometimes taken for written ones. Select the first extra move and choose
   "The game ended before this".

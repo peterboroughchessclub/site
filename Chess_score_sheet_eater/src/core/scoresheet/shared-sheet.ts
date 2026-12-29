@@ -4,7 +4,19 @@
  */
 import type { Notation } from '../recognition/notation';
 import type { ReconstructedMove } from '../reconstruction/reconstruct';
-import { FORMS, type Form, type FormId, type Nodes, type Point, type Quad, type Side } from './layout';
+import {
+  FORMS,
+  MOST_BLOCKS,
+  MOST_ROWS,
+  type BlockForm,
+  type Column,
+  type Form,
+  type FormChoice,
+  type Nodes,
+  type Point,
+  type Quad,
+  type Side,
+} from './layout';
 
 /**
  * Also the version of what the writer agrees to. 2: the sheet becomes public, and the writer is an adult.
@@ -17,10 +29,15 @@ const NEWLINE = 10;
 
 export interface SharedSheet {
   readonly version: number;
+  /**
+   * 'right': someone compared every move with the sheet. 'wrong': the app could not read it, or
+   * not well, so the moves here are only what it made of it, and there may be no form.
+   */
+  readonly result: 'right' | 'wrong';
   /** Random, and used for nothing else. */
   readonly id: string;
   readonly savedOn: string;
-  readonly form: FormId;
+  readonly form: FormChoice | null;
   /**
    * Which part of the first photo this is, as fractions of its size. The reader scales a photo
    * by its height, so it reads this part the same only if it is put back in its place.
@@ -83,11 +100,22 @@ export function sharedArea(form: Form, blocks: readonly Block[]): SharedArea {
   });
   const inside = (value: number) => Math.min(1, Math.max(0, value));
   const outline = [...top, ...bottom.reverse()].map(({ x, y }) => ({ x: inside(x), y: inside(y) }));
-  const x = Math.min(...outline.map((point) => point.x));
-  const y = Math.min(...outline.map((point) => point.y));
-  const width = Math.max(...outline.map((point) => point.x)) - x;
-  const height = Math.max(...outline.map((point) => point.y)) - y;
-  return { outline, box: { x, y, width, height } };
+  return { outline, box: boxAround(outline) };
+}
+
+/** What lies inside corners that someone put around the moves. */
+export function areaInside(corners: Quad): SharedArea {
+  const inside = (value: number) => Math.min(1, Math.max(0, value));
+  const outline = corners.map(({ x, y }) => ({ x: inside(x), y: inside(y) }));
+  return { outline, box: boxAround(outline) };
+}
+
+function boxAround(points: readonly Point[]): Box {
+  const x = Math.min(...points.map((point) => point.x));
+  const y = Math.min(...points.map((point) => point.y));
+  const width = Math.max(...points.map((point) => point.x)) - x;
+  const height = Math.max(...points.map((point) => point.y)) - y;
+  return { x, y, width, height };
 }
 
 export function cellId(number: number, side: Side): string {
@@ -95,9 +123,10 @@ export function cellId(number: number, side: Side): string {
 }
 
 interface SheetFacts {
+  readonly result: 'right' | 'wrong';
   readonly id: string;
   readonly savedOn: string;
-  readonly form: FormId;
+  readonly form: FormChoice | null;
   readonly box: Box;
   readonly corners: readonly Quad[];
   readonly notation: Notation;
@@ -156,7 +185,7 @@ export function unpackSheet(bytes: Uint8Array): { sheet: SharedSheet; photo: Uin
 const ID = /^[0-9a-f]{32}$/;
 const DATE = /^\d{4}-\d\d-\d\d$/;
 const SAN = /^(O-O(-O)?|[KQRBN]?[a-h]?[1-8]?x?[a-h][1-8](=[QRBN])?)[+#]?$/;
-const CELL = /^\d{1,2}[wb]$/;
+const CELL = /^\d{1,3}[wb]$/;
 
 export const isId = (value: unknown): value is string => typeof value === 'string' && ID.test(value);
 
@@ -164,16 +193,19 @@ function checkSheet(value: unknown): SharedSheet | null {
   if (typeof value !== 'object' || value === null) return null;
   const { version, id, savedOn, form, box, corners, notation, moves, cells, unlike, writer, permission } =
     value as Record<string, unknown>;
-  const known = FORMS.find((own) => own.id === form);
-  if (version !== VERSION || !isId(id) || !known) return null;
+  // Missing in files from before people could send sheets that went wrong.
+  const result = (value as Record<string, unknown>)['result'] ?? 'right';
+  if (result !== 'right' && result !== 'wrong') return null;
+  const known = form === null && result === 'wrong' ? null : checkForm(form);
+  if (version !== VERSION || !isId(id) || known === undefined) return null;
   if (typeof savedOn !== 'string' || !DATE.test(savedOn)) return null;
   if (notation !== 'algebraic' && notation !== 'descriptive') return null;
   if (writer !== null && !isId(writer)) return null;
   if (permission !== (writer === null ? 'given' : 'own')) return null;
-  if (!Array.isArray(moves) || moves.length === 0 || moves.length > 400) return null;
+  if (!Array.isArray(moves) || (moves.length === 0 && result === 'right') || moves.length > 400) return null;
   if (!moves.every((move): move is string => typeof move === 'string' && SAN.test(move))) return null;
   const part = checkBox(box);
-  if (!part || !Array.isArray(corners) || corners.length !== known.blocks) return null;
+  if (!part || !Array.isArray(corners) || corners.length !== blocksIn(known)) return null;
   const quads = corners.map(checkQuad);
   if (!quads.every((quad) => quad !== null)) return null;
 
@@ -181,13 +213,14 @@ function checkSheet(value: unknown): SharedSheet | null {
   const held = Object.entries(cells as Record<string, unknown>);
   const fits = ([cell, ply]: [string, unknown]) =>
     CELL.test(cell) && Number.isInteger(ply) && Number(ply) >= 0 && Number(ply) < moves.length;
-  if (held.length === 0 || !held.every(fits)) return null;
+  if ((held.length === 0 && result === 'right') || !held.every(fits)) return null;
   if (!Array.isArray(unlike) || !unlike.every((cell) => typeof cell === 'string' && cell in cells)) return null;
   return {
     version: VERSION,
+    result,
     id,
     savedOn,
-    form: known.id,
+    form: known,
     box: part,
     corners: quads,
     notation,
@@ -197,6 +230,37 @@ function checkSheet(value: unknown): SharedSheet | null {
     writer,
     permission: writer === null ? 'given' : 'own',
   };
+}
+
+function blocksIn(form: FormChoice | null): number {
+  if (form === null) return 0;
+  return typeof form === 'string' ? (FORMS.find(({ id }) => id === form)?.blocks.length ?? 0) : form.length;
+}
+
+/** Undefined if it is not a form. */
+function checkForm(value: unknown): FormChoice | undefined {
+  if (typeof value === 'string') return FORMS.find(({ id }) => id === value)?.id;
+  if (!Array.isArray(value) || value.length === 0 || value.length > MOST_BLOCKS) return undefined;
+  const blocks = value.map(checkBlock);
+  return blocks.every((block) => block !== null) ? blocks : undefined;
+}
+
+function checkBlock(value: unknown): BlockForm | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const { rows, columns, white, black, firstMove, firstRule, top } = value as Record<string, unknown>;
+  const isCount = (n: unknown, most: number): n is number => Number.isInteger(n) && Number(n) >= 0 && Number(n) <= most;
+  if (!Array.isArray(columns) || columns.length < 3 || columns.length > 12) return null;
+  const own = columns.map((column: unknown): Column | null => {
+    if (typeof column !== 'object' || column === null) return null;
+    const { at, ruled } = column as Record<string, unknown>;
+    return typeof at === 'number' && at >= 0 && at <= 1 && typeof ruled === 'boolean' ? { at, ruled } : null;
+  });
+  if (!own.every((column) => column !== null)) return null;
+  if (own.some(({ at }, index) => index > 0 && at <= (own[index - 1]?.at ?? 0))) return null;
+  if (!isCount(rows, MOST_ROWS) || rows === 0 || !isCount(white, 10) || !isCount(black, 10)) return null;
+  if (black <= white || black + 1 >= own.length) return null;
+  if (!isCount(firstMove, 3) || !isCount(firstRule, 3) || !isCount(top, 3)) return null;
+  return { rows, columns: own, white, black, firstMove, firstRule, top };
 }
 
 function checkBox(value: unknown): Box | null {

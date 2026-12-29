@@ -4,9 +4,16 @@
   gap: 0.75rem;
 }
 
-.section h3 {
+.section {
+  margin-top: 1.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+  /* Below the menu, for whoever comes here from the board. */
+  scroll-margin-top: 1rem;
+}
+
+.section h2 {
   margin: 0;
-  font-size: 1rem;
 }
 
 .form {
@@ -29,8 +36,19 @@
   gap: 0.5rem;
 }
 
-.picture {
+.picture,
+.part {
   margin: 0;
+}
+
+.part {
+  display: grid;
+  gap: 0.5rem;
+  max-width: 30rem;
+}
+
+.part figcaption {
+  font-size: 0.875rem;
 }
 
 .picture img {

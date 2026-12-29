@@ -325,7 +325,7 @@ shapes drawn behind the writing. It also learned from 61 clear cells of two new 
 - **Sheet 9 also showed a fault in the search.** Its last move is number 24, but stray marks at 27 and 40 counted as
   written, so every empty cell in between became an invented move. Now, after six or more empty cells, the game
   only goes on if more cells are written there than were left out. The measurements above did not change.
-- Sheet 8 is a third printed form, which the app does not know yet.
+- Sheet 8 is a third printed form, which the app did not know then. It finds its grid now, see architecture.md, 11.
 
 ### Afterwards: one game on every screen, and the players' names
 **Scan and Board disagreed.** The app kept one scan, and the Scan screen always showed that one, whatever game was on
@@ -333,7 +333,7 @@ the board. Now each game keeps its own photos, and the Scan screen shows those o
 none, the screen says so, and a photo starts a new game.
 
 **Names are read from the header.** The app recognises four printed headers by their labels. The names were found on all
-nine sheets it was tried on. The third form (sheet 8) is not known yet.
+nine sheets it was tried on. The third form (sheet 8) was not known yet.
 
 | 16 names on eight sheets | Right | Wrong | Left empty |
 | --- | --- | --- | --- |
@@ -353,7 +353,7 @@ The photos stay out of git. **Most of the first ten
 sheets were written by one person**, on both sides of that division. So the figures in this plan are probably better than what other
 people will see. Sheets by other writers, used only for testing, will show the real figure.
 
-**"Save as verified sheet"** appears when no move is in doubt. It keeps only the grid, so names, date and
+**"Send this sheet"** (at first "Save as verified sheet") is below the moves, and also for sheets that went wrong. It keeps only the grid, so names, date and
 surroundings are gone, and asks who wrote the sheet. Permission is a box of its own, for saving
 as well as sending, and has to be ticked again if the writer changes. The service refuses a sheet without it. On all nine readable sheets no name
 was left, and 1 of 1,068 cells changed between written and empty.

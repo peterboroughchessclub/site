@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { Button } from '../../components/Button';
 import { GrayCanvas } from '../../components/GrayCanvas';
@@ -37,8 +37,6 @@ interface GameReviewProps {
   onEnd: (ply: number) => void;
   onRestoreEnd: () => void;
   onNotation: (sheet: number, notation: Notation) => void;
-  /** Shown once no move is in doubt. */
-  whenSure: ReactNode;
 }
 
 export function GameReview(props: GameReviewProps) {
@@ -221,8 +219,6 @@ export function GameReview(props: GameReviewProps) {
           );
         })}
       </table>
-
-      {doubtful.length === 0 && moves.length > 0 && !props.mismatch && !busy && props.whenSure}
 
       {ended && (
         <Notice>

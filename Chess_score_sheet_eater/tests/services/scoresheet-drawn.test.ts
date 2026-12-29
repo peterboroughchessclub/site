@@ -1,6 +1,17 @@
 /** Runs the real OpenCV pipeline on a scoresheet drawn by the test, so the truth is known. */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { FORMS, lineCount, moveNumber, type Form, type Point } from '../../src/core/scoresheet/layout';
+import {
+  choiceOf,
+  FORMS,
+  lineCount,
+  moveNumber,
+  movesOnly,
+  otherForm,
+  type BlockForm,
+  type Form,
+  type Point,
+  type Quad,
+} from '../../src/core/scoresheet/layout';
 import { ScoresheetPipeline, type GrayImage } from '../../src/services/scoresheet/pipeline';
 import { loadOpenCv } from './load-opencv';
 
@@ -8,10 +19,13 @@ const WIDTH = 900;
 const HEIGHT = 1600;
 const LAST_MOVE = 34;
 
+/** The rows of all blocks are equally high, so a shorter one ends sooner. */
+const bottomOf = (form: Form) => Math.max(...form.blocks.map(lineCount)) - 1;
+
 /** Where a point of a block ends up: tilted, narrowing towards the top, and curled. */
-function place(form: Form, block: number, u: number, v: number): Point {
-  const spacing = 1.02 / form.blocks;
-  const across = (block + u * 0.88) * spacing - 0.49;
+function place(form: Form, block: number, u: number, v: number, filled = 0.88): Point {
+  const spacing = 1.02 / form.blocks.length;
+  const across = (block + u * filled) * spacing - 0.49;
   // True perspective: the far end is narrower, and its rows are also closer together.
   const scale = 1 / (1 / 0.9 + v * (1 - 1 / 0.9));
   const x = across * 760 * scale;
@@ -25,8 +39,10 @@ function place(form: Form, block: number, u: number, v: number): Point {
 
 type OpenCv = Awaited<ReturnType<typeof loadOpenCv>>;
 
-function drawSheet(cv: OpenCv, form: Form): GrayImage {
-  const bottom = lineCount(form) - 1;
+/** @param filled how much of its room each block takes; with 1 they make one table */
+function drawSheet(cv: OpenCv, form: Form, filled?: number): GrayImage {
+  const bottom = bottomOf(form);
+  const size = Math.min(0.7, 18 / bottom);
   const image = new cv.Mat(HEIGHT, WIDTH, cv.CV_8UC1, new cv.Scalar(225));
   const black = new cv.Scalar(30);
   const line = (block: number, from: [number, number], to: [number, number]) => {
@@ -38,26 +54,30 @@ function drawSheet(cv: OpenCv, form: Form): GrayImage {
         block,
         from[0] + (to[0] - from[0]) * t,
         from[1] + (to[1] - from[1]) * t,
+        filled,
       );
       return new cv.Point(Math.round(x), Math.round(y));
     };
     for (let i = 0; i < steps; i++) cv.line(image, at(i), at(i + 1), black, 2);
   };
-  for (let block = 0; block < form.blocks; block++) {
-    for (let row = form.firstRule; row <= bottom; row++) {
-      line(block, [0, row / bottom], [1, row / bottom]);
+  const write = (text: string, block: number, u: number, v: number) => {
+    const { x, y } = place(form, block, u, v, filled);
+    const origin = new cv.Point(Math.round(x), Math.round(y));
+    cv.putText(image, text, origin, cv.FONT_HERSHEY_SIMPLEX, size, black, size > 0.5 ? 2 : 1);
+  };
+  form.blocks.forEach((own, block) => {
+    const last = lineCount(own) - 1;
+    for (let row = own.firstRule; row <= last; row++) line(block, [0, row / bottom], [1, row / bottom]);
+    for (const { at, ruled } of own.columns) if (ruled) line(block, [at, 0], [at, last / bottom]);
+    for (let row = 0; row < own.rows; row++) {
+      const number = moveNumber(form, block, row);
+      const v = (row + own.firstMove + 0.75) / bottom;
+      // Printed numbers, where the form has a column for them.
+      if (own.white > 0) write(String(number), block, 0.02, v);
+      if (number > LAST_MOVE) continue;
+      for (const left of [own.white, own.black]) write('Nf3', block, (own.columns[left]?.at ?? 0) + 0.08, v);
     }
-    for (const { at, ruled } of form.columns) if (ruled) line(block, [at, 0], [at, 1]);
-  }
-  for (let number = 1; number <= LAST_MOVE; number++) {
-    const block = Math.floor((number - 1) / form.rows);
-    const v = (((number - 1) % form.rows) + form.firstMove + 0.75) / bottom;
-    for (const left of [form.white, form.black]) {
-      const { x, y } = place(form, block, (form.columns[left]?.at ?? 0) + 0.08, v);
-      const origin = new cv.Point(Math.round(x), Math.round(y));
-      cv.putText(image, 'Nf3', origin, cv.FONT_HERSHEY_SIMPLEX, 0.7, black, 2);
-    }
-  }
+  });
   const data = new Uint8Array(image.data);
   image.delete();
   // A shadow falling across the lower right, dark enough to defeat a single threshold.
@@ -83,11 +103,11 @@ describe.each(FORMS)('ScoresheetPipeline on $name', { timeout: 30_000 }, (form) 
 
     expect(reading.detected).toBe(true);
     expect(reading.form.id).toBe(form.id);
-    const bottom = lineCount(form) - 1;
+    const bottom = bottomOf(form);
     const errors = reading.blocks.flatMap((block, index) =>
       block.nodes.flatMap((row, line) =>
         row.map((node, column) => {
-          const actual = place(form, index, form.columns[column]?.at ?? 0, line / bottom);
+          const actual = place(form, index, form.blocks[index]?.columns[column]?.at ?? 0, line / bottom);
           return Math.hypot(node.x * WIDTH - actual.x, node.y * HEIGHT - actual.y);
         }),
       ),
@@ -95,8 +115,8 @@ describe.each(FORMS)('ScoresheetPipeline on $name', { timeout: 30_000 }, (form) 
     expect(Math.max(...errors)).toBeLessThan(6);
 
     const written = reading.cells.filter((cell) => cell.written);
-    expect(reading.cells).toHaveLength(2 * form.blocks * form.rows);
-    expect(reading.cells.at(-1)?.number).toBe(moveNumber(form, form.blocks - 1, form.rows - 1));
+    expect(reading.cells).toHaveLength(2 * form.blocks.reduce((sum, { rows }) => sum + rows, 0));
+    expect(reading.cells.at(-1)?.number).toBe(moveNumber(form, form.blocks.length - 1, (form.blocks.at(-1)?.rows ?? 0) - 1));
     expect(written).toHaveLength(LAST_MOVE * 2);
     expect(Math.max(...written.map((cell) => cell.number))).toBe(LAST_MOVE);
   });
@@ -106,18 +126,17 @@ describe.each(FORMS)('ScoresheetPipeline on $name', { timeout: 30_000 }, (form) 
     const blank = new Uint8Array(WIDTH * HEIGHT).fill(200);
     const { reading } = pipeline.open({ width: WIDTH, height: HEIGHT, data: blank });
     expect(reading.detected).toBe(false);
-    expect(reading.blocks).toHaveLength(FORMS[0].blocks);
+    expect(reading.blocks).toHaveLength(FORMS[0].blocks.length);
 
     pipeline.open(drawSheet(cv, form));
     const nearly = (block: number, u: number, v: number) => {
       const { x, y } = place(form, block, u, v);
       return { x: (x + 6) / WIDTH, y: (y - 6) / HEIGHT };
     };
-    const top = form.firstRule / (lineCount(form) - 1);
-    const blocks = Array.from({ length: form.blocks }, (_, block) => block);
+    const top = (form.blocks[0]?.top ?? 0) / bottomOf(form);
     const adjusted = pipeline.adjust(
-      form.id,
-      blocks.map((block) => [
+      choiceOf(form),
+      form.blocks.map((_, block) => [
         nearly(block, 0, top),
         nearly(block, 1, top),
         nearly(block, 1, 1),
@@ -126,6 +145,94 @@ describe.each(FORMS)('ScoresheetPipeline on $name', { timeout: 30_000 }, (form) 
     );
     pipeline.close();
     expect(adjusted.cells.filter((cell) => cell.written)).toHaveLength(LAST_MOVE * 2);
+  });
+});
+
+const block = (rows: number, own: Partial<BlockForm>): BlockForm => ({
+  rows,
+  columns: [0, 0.14, 0.57, 1].map((at) => ({ at, ruled: true })),
+  white: 1,
+  black: 2,
+  firstMove: 1,
+  firstRule: 0,
+  top: 0,
+  ...own,
+});
+/** White and Black with one rule between them, and no rule above the first row. */
+const OPEN = {
+  columns: [0, 0.5, 1].map((at) => ({ at, ruled: at === 0.5 })),
+  white: 0,
+  black: 1,
+  firstMove: 0,
+  firstRule: 1,
+};
+/** Closed, without numbers or a header. */
+const PLAIN = { ...OPEN, columns: [0, 0.5, 1].map((at) => ({ at, ruled: true })), firstRule: 0 };
+
+describe.each([
+  { name: 'four narrow blocks', blocks: [1, 2, 3, 4].map(() => block(15, {})), filled: 0.9 },
+  { name: 'one table with everything', blocks: [1, 2, 3].map(() => block(25, {})), filled: 1 },
+  { name: 'open sides and a short last block', blocks: [29, 29, 22].map((rows) => block(rows, OPEN)), filled: 0.8 },
+  { name: 'two tall blocks without numbers', blocks: [40, 40].map((rows) => block(rows, PLAIN)), filled: 0.85 },
+  { name: 'a single block', blocks: [block(35, {})], filled: 0.6 },
+])('ScoresheetPipeline on an unknown form with $name', { timeout: 30_000 }, ({ blocks, filled }) => {
+  it('works out the blocks, rows and columns', async () => {
+    const pipeline = new ScoresheetPipeline(await loadOpenCv());
+    const form = otherForm(blocks);
+    const { reading } = pipeline.open(drawSheet(await loadOpenCv(), form, filled));
+    pipeline.close();
+
+    expect(reading.detected).toBe(true);
+    expect(reading.form.blocks.map(({ rows }) => rows)).toEqual(blocks.map(({ rows }) => rows));
+    // Wherever the found form starts, its moves have to be where the drawn ones are.
+    const errors = reading.blocks.flatMap(({ nodes }, index) => {
+      const [drawn, found] = [blocks[index], reading.form.blocks[index]];
+      if (!drawn || !found) return [Infinity];
+      return Array.from({ length: drawn.rows }, (_, row) => {
+        const { x, y } = place(form, index, drawn.columns[drawn.black]?.at ?? 0, (drawn.firstMove + row + 1) / bottomOf(form), filled);
+        const node = nodes[found.firstMove + row + 1]?.[found.black];
+        return node ? Math.hypot(node.x * WIDTH - x, node.y * HEIGHT - y) : Infinity;
+      });
+    });
+    expect(Math.max(...errors)).toBeLessThan(7);
+    expect(reading.cells.filter((cell) => cell.written).map(({ number }) => number).at(-1)).toBe(LAST_MOVE);
+    // Moving a block by hand starts from the same moves.
+    expect(movesOnly(reading.form.blocks[0] ?? block(1, {})).rows).toBe(blocks[0]?.rows);
+  });
+});
+
+describe('ScoresheetPipeline with corners placed by hand', { timeout: 30_000 }, () => {
+  it('lets people choose which row is the first', async () => {
+    const pipeline = new ScoresheetPipeline(await loadOpenCv());
+    const { reading } = pipeline.open(drawSheet(await loadOpenCv(), FORMS[0]));
+    const forms = reading.form.blocks.map(movesOnly);
+    /** From one row to another, both counted from the first move. */
+    const corners = (from: number, to: number) =>
+      reading.blocks.map(({ nodes }, index): Quad => {
+        const { white, black, firstMove } = blockAt(index);
+        const at = (row: number, column: number) => {
+          // Not quite on the line, as with a finger.
+          const { x, y } = nodes[firstMove + row]?.[column] ?? { x: NaN, y: NaN };
+          return { x: x + 0.002, y: y - 0.003 };
+        };
+        return [at(from, white), at(from, black + 1), at(to, black + 1), at(to, white)];
+      });
+    const blockAt = (index: number) => reading.form.blocks[index] ?? block(1, {});
+    const lineAt = (index: number, row: number) => {
+      const { white, firstMove } = blockAt(index);
+      return reading.blocks[index]?.nodes[firstMove + row]?.[white]?.y;
+    };
+
+    const later = pipeline.adjust(forms.map((form) => ({ ...form, rows: 18 })), corners(2, 20));
+    later.blocks.forEach((own, index) => expect(own.corners[0].y).toBeCloseTo(lineAt(index, 2) ?? NaN, 2));
+    // Dragged back over the first row, it stays there.
+    const again = pipeline.adjust(forms, corners(0, 20));
+    pipeline.close();
+    again.blocks.forEach((own, index) => {
+      expect(own.corners[0].y).toBeCloseTo(lineAt(index, 0) ?? NaN, 2);
+      expect(own.found).toBeGreaterThan(0.8);
+    });
+    expect(again.cells.map((cell) => cell.written)).toEqual(reading.cells.map((cell) => cell.written));
   });
 });
 

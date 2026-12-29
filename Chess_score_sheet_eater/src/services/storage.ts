@@ -9,7 +9,7 @@ import type { Game } from '../core/chess/game';
 import type { PlayerColor } from '../core/chess/session';
 import type { Notation } from '../core/recognition/notation';
 import type { CastlingSan } from '../core/recognition/reading';
-import type { FormId, Quad } from '../core/scoresheet/layout';
+import type { FormChoice, Quad } from '../core/scoresheet/layout';
 
 export interface SavedGame {
   readonly id: string;
@@ -26,7 +26,7 @@ export interface SavedGame {
 export interface SavedSheet {
   readonly photo: Blob;
   /** Where the user put the grid, or null if it was left as found. */
-  readonly grid: { readonly form: FormId; readonly corners: readonly Quad[] } | null;
+  readonly grid: { readonly form: FormChoice; readonly corners: readonly Quad[] } | null;
 }
 
 /** A cell in which the user recognised castling. */

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { useNavigate } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 import { newId, useLibrary } from '../../app/library-context';
 import { useSession, useSessionDispatch } from '../../app/session-context';
 import { Button } from '../../components/Button';
@@ -7,7 +7,7 @@ import { GrayCanvas } from '../../components/GrayCanvas';
 import { Notice } from '../../components/Notice';
 import { createGame, gameFromMoves, playersOf } from '../../core/chess/game';
 import { doubtfulMoves } from '../../core/reconstruction/doubts';
-import { FORMS, moveRange } from '../../core/scoresheet/layout';
+import { formOf, moveRange, type Form } from '../../core/scoresheet/layout';
 import type { FoundGame } from '../../services/reconstruction/messages';
 import type { SheetReading, SheetSteps } from '../../services/scoresheet/pipeline';
 import type { Decisions, SavedScan } from '../../services/storage';
@@ -121,9 +121,9 @@ function Intro({ children }: { children: ReactNode }) {
 function Tips() {
   return (
     <p className={styles.tips}>
-      Knows two printed forms: {FORMS.map((form) => form.name).join(' moves, and ')} moves. Hold the
-      phone directly above the sheet, with every block in the picture. Shadows and a slight tilt are
-      fine. The moves then appear on the board by themselves.
+      Works with most printed forms that have lines between the moves. Hold the phone directly above the
+      sheet, with every block in the picture. Shadows and a slight tilt are fine. The moves then appear on
+      the board by themselves.
     </p>
   );
 }
@@ -147,13 +147,17 @@ function Scan({ gameId, saved, first, onPhoto, onSave, onNew, onDiscard }: ScanP
   const { sheets, busy, error, add, remove, adjust, chooseForm } = useSheets(
     saved?.sheets ?? (first ? [{ photo: first, grid: null }] : []),
   );
+  const { state } = useLocation() as { state: { share?: boolean } | null };
+  /** Whether the form for sending a sheet is open, and whether someone came here for it. */
+  const [sharing, setSharing] = useState(state?.share === true);
+  const arrivingRef = useRef(sharing);
   const shown = Math.min(chosen, sheets.length - 1);
   const sheet = sheets[shown];
   const dispatch = useSessionDispatch();
   const navigate = useNavigate();
   // The other player's sheet should have the same names.
   const names = useNameReading(sheets[0]?.photo, sheets[0]?.reading.names ?? null);
-  /** Set while the user works on the grid: being taken to the board would be in the way. */
+  /** Set once the user works on this screen: being taken to the board would be in the way. */
   const stay = useRef(false);
 
   useEffect(() => {
@@ -277,11 +281,14 @@ function Scan({ gameId, saved, first, onPhoto, onSave, onNew, onDiscard }: ScanP
                 form={sheet.reading.form}
                 blocks={sheet.reading.blocks}
                 startAdjusting={!sheet.reading.detected}
-                onAdjust={(corners) => {
-                  handleGridChange(shown, false);
-                  adjust(sheet, corners);
+                onStart={() => {
+                  stay.current = true;
                 }}
-                onChooseForm={(form) => {
+                onAdjust={(form, corners) => {
+                  handleGridChange(shown, hasOtherCells(sheet.reading.form, formOf(form)));
+                  adjust(sheet, form, corners);
+                }}
+                onFind={(form) => {
                   handleGridChange(shown, true);
                   chooseForm(sheet, form);
                 }}
@@ -325,15 +332,22 @@ function Scan({ gameId, saved, first, onPhoto, onSave, onNew, onDiscard }: ScanP
                   decisions={decisions}
                   onDecide={setDecisions}
                   onFound={deliver}
-                  whenSure={(found) => (
+                  below={(found) => (
                     <VerifiedSheet
                       // Another photo, another sheet or another move makes it another record.
-                      key={`${sheet.id} ${found.moves.map(({ san }) => san).join(' ')}`}
+                      key={`${sheet.id} ${found?.moves.map(({ san }) => san).join(' ')}`}
                       gameId={gameId}
                       index={shown}
                       several={sheets.length > 1}
                       sheet={sheet}
                       found={found}
+                      doubts={found ? doubtfulMoves(found.moves, decisions.known.length).length : 0}
+                      open={sharing}
+                      onOpen={(open) => {
+                        stay.current = true;
+                        setSharing(open);
+                      }}
+                      arrivingRef={arrivingRef}
                     />
                   )}
                 />
@@ -347,12 +361,18 @@ function Scan({ gameId, saved, first, onPhoto, onSave, onNew, onDiscard }: ScanP
   );
 }
 
+/** The user's decisions name cells by their place, which means another cell once a block has more rows. */
+function hasOtherCells(before: Form, after: Form): boolean {
+  const rows = ({ blocks }: Form) => blocks.map((block) => block.rows).join();
+  return rows(before) !== rows(after);
+}
+
 function FitNotice({ reading }: { reading: SheetReading }) {
   if (!reading.detected) {
     return (
       <Notice tone="error">
-        No scoresheet grid was found. Choose the form below, then drag the corners of each block into
-        place. If your form is not listed, the app cannot read it yet.
+        No scoresheet grid was found. Set the number of blocks and rows below, then drag the corners of each
+        block around its moves. If that is too much work, you can still send us the sheet at the end of this page.
       </Notice>
     );
   }

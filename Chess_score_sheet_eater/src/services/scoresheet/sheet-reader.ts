@@ -2,7 +2,7 @@
  * The page's side of the scoresheet worker. Unlike UCI, this protocol is ours, so each
  * message carries an id and every request can simply return a Promise.
  */
-import type { FormId, Quad } from '../../core/scoresheet/layout';
+import type { FormChoice, Quad } from '../../core/scoresheet/layout';
 import type { OpenedSheet, SheetReply, SheetRequest } from './messages';
 import type { SheetReading } from './pipeline';
 
@@ -26,11 +26,11 @@ export class SheetReader {
   }
 
   /** Looks again for one form only. */
-  useForm(form: FormId): Promise<SheetReading> {
+  useForm(form: FormChoice): Promise<SheetReading> {
     return this.askForReading({ type: 'useForm', form });
   }
 
-  adjust(form: FormId, corners: readonly Quad[]): Promise<SheetReading> {
+  adjust(form: FormChoice, corners: readonly Quad[]): Promise<SheetReading> {
     return this.askForReading({ type: 'adjust', form, corners });
   }
 

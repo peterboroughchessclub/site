@@ -1,10 +1,10 @@
-import type { FormId, Quad } from '../src/core/scoresheet/layout';
+import { choiceOf, type FormChoice, type Quad } from '../src/core/scoresheet/layout';
 import type { ScoresheetPipeline, SheetReading } from '../src/services/scoresheet/pipeline';
 import { readPgm } from '../tests/support/images';
 
 /** Where the blocks were when someone saved the sheet in the app. */
 export interface Grid {
-  readonly form: FormId;
+  readonly form: FormChoice;
   readonly corners: readonly Quad[];
 }
 
@@ -20,7 +20,7 @@ export function openPhoto(pipeline: ScoresheetPipeline, path: string, grid?: Gri
   if (!grid) return reading;
   const isSame =
     reading.detected &&
-    reading.form.id === grid.form &&
+    JSON.stringify(choiceOf(reading.form)) === JSON.stringify(grid.form) &&
     reading.blocks.every(({ corners }, block) =>
       corners.every(({ x, y }, index) => {
         const saved = grid.corners[block]?.[index];

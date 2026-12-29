@@ -53,6 +53,10 @@
   padding: 1.5rem;
 }
 
+.newVersion {
+  margin-bottom: 1.5rem;
+}
+
 /* On phones the navigation moves to the bottom, within reach of a thumb. */
 @media (max-width: 40rem) {
   .header {

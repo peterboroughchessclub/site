@@ -15,7 +15,7 @@
     "5": { "use": "test", "form": "three-by-20", "writer": null, "verified": null, "permission": null },
     "6": { "use": "test", "form": "three-by-20", "writer": null, "verified": null, "permission": null },
     "7": { "use": "test", "form": "three-by-20", "writer": null, "verified": null, "permission": null },
-    "8": { "use": "none", "form": null, "writer": null, "verified": null, "permission": null, "note": "This form is not supported yet" },
+    "8": { "use": "none", "form": null, "writer": null, "verified": null, "permission": null, "note": "Its moves have not been written down yet" },
     "9": { "use": "train", "form": "three-by-20", "writer": null, "verified": null, "permission": null },
     "10": { "use": "train", "form": "three-by-20", "writer": null, "verified": null, "permission": null }
   }

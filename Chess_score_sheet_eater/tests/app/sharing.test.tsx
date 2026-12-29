@@ -71,6 +71,14 @@ beforeEach(() => {
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
 });
 
+/** jsdom's Blob cannot do this by itself. */
+const bytesOf = (blob = new Blob()) =>
+  new Promise<ArrayBuffer>((resolve) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as ArrayBuffer);
+    reader.readAsArrayBuffer(blob);
+  });
+
 describe('asking another AI', () => {
   function show() {
     const onCorrect = vi.fn();
@@ -96,7 +104,6 @@ describe('asking another AI', () => {
           onEnd={nothing}
           onRestoreEnd={nothing}
           onNotation={nothing}
-          whenSure={<p>No doubts</p>}
         />
       );
     }
@@ -132,23 +139,39 @@ describe('asking another AI', () => {
 
     await user.clear(answer);
     await user.type(answer, '2w: Nf3');
-    expect(screen.queryByText('No doubts')).not.toBeInTheDocument();
+    expect(screen.queryByText('Every move looks right.')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Nf3 is right' }));
     expect(onConfirm).toHaveBeenCalledWith(2);
-    expect(screen.getByText('No doubts')).toBeInTheDocument();
+    expect(screen.getByText('Every move looks right.')).toBeInTheDocument();
   });
 });
 
 describe('a verified sheet', () => {
   function show() {
-    render(<VerifiedSheet gameId="one" index={0} several={false} sheet={sheet} found={FOUND} />);
+    function Section() {
+      const [open, setOpen] = useState(false);
+      return (
+        <VerifiedSheet
+          gameId="one"
+          index={0}
+          several={false}
+          sheet={sheet}
+          found={FOUND}
+          doubts={1}
+          open={open}
+          onOpen={setOpen}
+          arrivingRef={{ current: false }}
+        />
+      );
+    }
+    render(<Section />);
     return userEvent.setup();
   }
 
-  async function fill(user: ReturnType<typeof userEvent.setup>) {
-    await user.click(screen.getByRole('button', { name: 'Save as verified sheet' }));
-    expect(await screen.findByAltText(/part of your sheet/)).toBeInTheDocument();
-    await user.click(screen.getByLabelText(/I compared every move/));
+  async function fill(user: ReturnType<typeof userEvent.setup>, result = /I compared every move/) {
+    await user.click(screen.getByRole('button', { name: 'Send this sheet' }));
+    await user.click(screen.getByRole('radio', { name: result }));
+    expect(await screen.findByAltText(/part of your sheet|part that will be sent/)).toBeInTheDocument();
     await user.click(screen.getByLabelText(/shows no names/));
     expect(screen.getByRole('button', { name: 'Save the file' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Send it' })).toBeDisabled();
@@ -172,18 +195,33 @@ describe('a verified sheet', () => {
     expect(await screen.findByText(/Nothing was sent/)).toBeInTheDocument();
     expect(sendSheet).not.toHaveBeenCalled();
 
-    const bytes = await new Promise<ArrayBuffer>((resolve) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(reader.result as ArrayBuffer);
-      reader.readAsArrayBuffer(files.at(-1) ?? new Blob());
-    });
+    const bytes = await bytesOf(files.at(-1));
     const text = new TextDecoder().decode(new Uint8Array(bytes).subarray(0, new Uint8Array(bytes).indexOf(10)));
     expect(JSON.parse(text)).toMatchObject({
+      result: 'right',
       moves: ['e4', 'e5', 'Nf3'],
       cells: { '1w': 0, '1b': 1, '2w': 2 },
       writer: null,
     });
     expect(unpackSheet(new Uint8Array(bytes))).not.toBeNull();
+  });
+
+  it('can also be one that went wrong, with only the part that was chosen', async () => {
+    const user = show();
+    await fill(user, /I gave up/);
+    // The names are asked about again, because this is another picture.
+    await user.click(screen.getByRole('radio', { name: /I compared every move/ }));
+    expect(screen.getByLabelText(/shows no names/)).not.toBeChecked();
+    await user.click(screen.getByRole('radio', { name: /I gave up/ }));
+    await user.click(screen.getByLabelText(/shows no names/));
+
+    screen.getByRole('button', { name: /^Top left corner/ }).focus();
+    await user.keyboard('{Shift>}{ArrowDown}{/Shift}');
+    await user.click(screen.getByRole('button', { name: 'Send it' }));
+    expect(await screen.findByText(/You shared this sheet/)).toBeInTheDocument();
+    const unpacked = unpackSheet(new Uint8Array(await bytesOf(vi.mocked(sendSheet).mock.lastCall?.[1])));
+    expect(unpacked?.sheet).toMatchObject({ result: 'wrong', form: 'three-by-20', moves: ['e4', 'e5', 'Nf3'] });
+    expect(vi.mocked(pictureOfMoves).mock.lastCall?.[1].outline[0]?.y).toBeCloseTo(0.01);
   });
 
   it('can be sent, and deleted again', async () => {
@@ -199,7 +237,7 @@ describe('a verified sheet', () => {
     expect(new Set(ids).size).toBe(1);
 
     await user.click(screen.getByRole('button', { name: 'Delete the shared copy' }));
-    expect(await screen.findByRole('button', { name: 'Save as verified sheet' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Send this sheet' })).toBeInTheDocument();
     expect(vi.mocked(deleteSheet).mock.lastCall?.[0].id).toBe(ids[0]);
   });
 });

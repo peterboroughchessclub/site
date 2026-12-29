@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
+import { BlobImage } from '../../components/BlobImage';
 import { Button } from '../../components/Button';
 import { Notice } from '../../components/Notice';
-import { describeSheet, packSheet, sharedArea } from '../../core/scoresheet/shared-sheet';
+import { choiceOf, type Quad } from '../../core/scoresheet/layout';
+import { areaInside, describeSheet, packSheet, sharedArea } from '../../core/scoresheet/shared-sheet';
 import { pictureOfMoves } from '../../services/pictures';
 import type { FoundGame } from '../../services/reconstruction/messages';
 import {
@@ -13,8 +15,10 @@ import {
   sentSheets,
   type SentSheet,
 } from '../../services/shared-sheets';
+import { CornerHandles, toPoints } from '../scan/CornerHandles';
 import type { Sheet } from '../scan/useSheets';
 import { downloadBlob } from '../sharing/download';
+import gridStyles from '../scan/GridOverlay.module.css';
 import styles from './VerifiedSheet.module.css';
 
 interface VerifiedSheetProps {
@@ -23,35 +27,55 @@ interface VerifiedSheetProps {
   index: number;
   several: boolean;
   sheet: Sheet;
-  found: FoundGame;
+  /** What the app made of it, or null if that is no game. */
+  found: FoundGame | null;
+  /** How many moves still need a look. */
+  doubts: number;
+  open: boolean;
+  onOpen: (open: boolean) => void;
+  /** True once, for someone who came to this screen to send the sheet. */
+  arrivingRef: RefObject<boolean>;
 }
 
-/** Offers to keep a checked sheet as an example, for testing or training the reader. */
+/** Offers to share a sheet as an example, for testing or training the reader. Also one that went wrong. */
 export function VerifiedSheet(props: VerifiedSheetProps) {
-  const [open, setOpen] = useState(false);
+  const { open, onOpen, arrivingRef, doubts, found } = props;
+  const section = useRef<HTMLElement>(null);
   const [sent, setSent] = useState(() =>
     sentSheets().find(({ gameId, sheet }) => gameId === props.gameId && sheet === props.index),
   );
+  useEffect(() => {
+    if (!arrivingRef.current) return;
+    arrivingRef.current = false;
+    void section.current?.scrollIntoView({ block: 'start' });
+  }, [arrivingRef]);
+
   return (
-    <section className={styles.section}>
-      <h3>Help it read better</h3>
-      <p className={styles.hint}>A checked sheet shows the app how people really write. Names are left out.</p>
+    <section ref={section} className={styles.section}>
+      <h2>Help it read better</h2>
+      <p className={styles.hint}>
+        {found && doubts > 0
+          ? `${doubts} ${doubts === 1 ? 'move still needs' : 'moves still need'} a check. You can send the sheet once you have checked everything, or as it is if the app got it wrong.`
+          : 'A checked sheet shows the app how people really write, and one that went wrong shows what it has to learn.'}{' '}
+        Names are left out.
+      </p>
       {sent && <Sent sent={sent} onDeleted={() => setSent(undefined)} />}
       {!open && !sent && (
         <div className={styles.actions}>
-          <Button onClick={() => setOpen(true)}>
-            Save as verified sheet{props.several && ` (sheet ${props.index + 1})`}
+          <Button onClick={() => onOpen(true)}>
+            {canSend ? 'Send this sheet' : 'Save this sheet'}
+            {props.several && ` (sheet ${props.index + 1})`}
           </Button>
         </div>
       )}
-      {open && (
+      {open && !sent && (
         <VerifyForm
           {...props}
           onSent={(now) => {
             setSent(now);
-            setOpen(false);
+            onOpen(false);
           }}
-          onClose={() => setOpen(false)}
+          onClose={() => onOpen(false)}
         />
       )}
     </section>
@@ -90,9 +114,11 @@ interface VerifyFormProps extends VerifiedSheetProps {
   onClose: () => void;
 }
 
-function VerifyForm({ gameId, index, sheet, found, onSent, onClose }: VerifyFormProps) {
-  const [picture, setPicture] = useState<{ blob: Blob; url: string } | null>(null);
-  const [checked, setChecked] = useState(false);
+function VerifyForm({ gameId, index, sheet, found, doubts, onSent, onClose }: VerifyFormProps) {
+  const [result, setResult] = useState<'right' | 'wrong' | null>(found ? null : 'wrong');
+  /** Around the moves, for a sheet whose grid may be wrong as well. */
+  const [part, setPart] = useState(() => partOf(sheet));
+  const [picture, setPicture] = useState<Blob | null>(null);
   const [nameless, setNameless] = useState(false);
   const [writer, setWriter] = useState<'me' | 'other' | null>(null);
   const [permitted, setPermitted] = useState(false);
@@ -104,13 +130,11 @@ function VerifyForm({ gameId, index, sheet, found, onSent, onClose }: VerifyForm
   const { photo, reading } = sheet;
 
   useEffect(() => {
-    let url: string | null = null;
+    if (result !== 'right') return;
     let left = false;
     pictureOfMoves(photo, sharedArea(reading.form, reading.blocks)).then(
       (blob) => {
-        if (left) return;
-        url = URL.createObjectURL(blob);
-        setPicture({ blob, url });
+        if (!left) setPicture(blob);
       },
       (failure: unknown) => {
         console.error('The picture could not be made:', failure);
@@ -119,11 +143,10 @@ function VerifyForm({ gameId, index, sheet, found, onSent, onClose }: VerifyForm
     );
     return () => {
       left = true;
-      if (url) URL.revokeObjectURL(url);
     };
-  }, [photo, reading]);
+  }, [photo, reading, result]);
 
-  const ready = picture !== null && checked && nameless && writer !== null && permitted && !busy;
+  const ready = (result === 'right' ? picture !== null : result === 'wrong') && nameless && writer !== null && permitted && !busy;
 
   /** Permission for one person's handwriting is not permission for another's. */
   function chooseWriter(next: 'me' | 'other') {
@@ -131,15 +154,25 @@ function VerifyForm({ gameId, index, sheet, found, onSent, onClose }: VerifyForm
     setWriter(next);
   }
 
-  function makeFile(blob: Blob): Blob {
+  /** What is written about a picture has to be about that picture, so the names are asked about again. */
+  function chooseResult(next: 'right' | 'wrong') {
+    if (next !== result) setNameless(false);
+    setResult(next);
+  }
+
+  async function makeFile(): Promise<Blob> {
+    const isRight = result === 'right';
+    const area = isRight ? sharedArea(reading.form, reading.blocks) : areaInside(part);
+    const blob = isRight && picture ? picture : await pictureOfMoves(photo, area);
     const description = describeSheet({
+      result: isRight ? 'right' : 'wrong',
       id: ids.id,
       savedOn: new Date().toISOString().slice(0, 10),
-      form: reading.form.id,
-      box: sharedArea(reading.form, reading.blocks).box,
-      corners: reading.blocks.map(({ corners }) => corners),
-      notation: found.notations[index] ?? 'algebraic',
-      moves: found.moves,
+      form: reading.detected ? choiceOf(reading.form) : null,
+      box: area.box,
+      corners: reading.detected ? reading.blocks.map(({ corners }) => corners) : [],
+      notation: found?.notations[index] ?? 'algebraic',
+      moves: found?.moves ?? [],
       sheet: index,
       cells: reading.cells,
       writer: writer === 'me' ? ownWriterId() : null,
@@ -147,19 +180,22 @@ function VerifyForm({ gameId, index, sheet, found, onSent, onClose }: VerifyForm
     return packSheet(description, blob);
   }
 
-  function save() {
-    if (!picture) return;
-    downloadBlob(`${ids.id.slice(0, 8)}.scoresheet`, makeFile(picture.blob));
-    setSaved(true);
+  async function save() {
+    setError(null);
+    try {
+      downloadBlob(`${ids.id.slice(0, 8)}.scoresheet`, await makeFile());
+      setSaved(true);
+    } catch (failure) {
+      setError(messageOf(failure));
+    }
   }
 
   async function send() {
-    if (!picture) return;
     setBusy(true);
     setError(null);
     const sent = { ...ids, gameId, sheet: index };
     try {
-      await sendSheet(sent, makeFile(picture.blob));
+      await sendSheet(sent, await makeFile());
       onSent(sent);
     } catch (failure) {
       setError(messageOf(failure));
@@ -169,16 +205,38 @@ function VerifyForm({ gameId, index, sheet, found, onSent, onClose }: VerifyForm
 
   return (
     <div className={styles.form}>
-      {picture && (
+      <fieldset className={styles.choices}>
+        <legend>Did the app read it well?</legend>
+        <label className={styles.choice}>
+          <input
+            type="radio"
+            name="result"
+            checked={result === 'right'}
+            disabled={!found}
+            onChange={() => chooseResult('right')}
+          />
+          <span>
+            I compared every move with the sheet, and they are all right.
+            {doubts > 0 && ` The app is not sure of ${doubts}, so look at ${doubts === 1 ? 'that one' : 'those'} well.`}
+          </span>
+        </label>
+        <label className={styles.choice}>
+          <input
+            type="radio"
+            name="result"
+            checked={result === 'wrong'}
+            onChange={() => chooseResult('wrong')}
+          />
+          The app got it wrong, or I gave up checking.
+        </label>
+      </fieldset>
+      {result === 'wrong' && <PartPicker photo={photo} part={part} onChange={setPart} />}
+      {result === 'right' && picture && (
         <figure className={styles.picture}>
-          <img src={picture.url} alt="The part of your sheet that will be saved" />
+          <BlobImage blob={picture} alt="The part of your sheet that will be saved" />
           <figcaption>Only this part of the photo is used.</figcaption>
         </figure>
       )}
-      <label className={styles.choice}>
-        <input type="checkbox" checked={checked} onChange={(event) => setChecked(event.target.checked)} />
-        I compared every move with the sheet, and they are right.
-      </label>
       <label className={styles.choice}>
         <input type="checkbox" checked={nameless} onChange={(event) => setNameless(event.target.checked)} />
         The picture shows no names or anything else private.
@@ -229,7 +287,7 @@ function VerifyForm({ gameId, index, sheet, found, onSent, onClose }: VerifyForm
             {busy ? 'Sending' : 'Send it'}
           </Button>
         )}
-        <Button variant={canSend ? 'plain' : 'primary'} disabled={!ready} onClick={save}>
+        <Button variant={canSend ? 'plain' : 'primary'} disabled={!ready} onClick={() => void save()}>
           Save the file
         </Button>
         <Button onClick={onClose}>Close</Button>
@@ -245,6 +303,38 @@ function VerifyForm({ gameId, index, sheet, found, onSent, onClose }: VerifyForm
       )}
     </div>
   );
+}
+
+function PartPicker({ photo, part, onChange }: { photo: Blob; part: Quad; onChange: (part: Quad) => void }) {
+  const frame = useRef<HTMLDivElement>(null);
+  return (
+    <figure className={styles.part}>
+      <figcaption>
+        Drag the corners so that all moves are inside, and the names are outside. Only what is inside will be sent.
+      </figcaption>
+      <div ref={frame} className={gridStyles.frame}>
+        <BlobImage blob={photo} alt="Your photo, with the part that will be sent" />
+        <svg viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true">
+          <path className={gridStyles.outside} d={`M0 0H1V1H0Z M${toPoints(part).replaceAll(' ', ' L')}Z`} />
+          <polygon points={toPoints(part)} />
+        </svg>
+        <CornerHandles frame={frame} corners={part} onMove={onChange} onDone={onChange} />
+      </div>
+    </figure>
+  );
+}
+
+/** A first guess at where the moves are. Names are mostly in the upper third. */
+function partOf({ reading }: Sheet): Quad {
+  const { x, y, width, height } = reading.detected
+    ? sharedArea(reading.form, reading.blocks).box
+    : { x: 0.04, y: 0.34, width: 0.92, height: 0.62 };
+  return [
+    { x, y },
+    { x: x + width, y },
+    { x: x + width, y: y + height },
+    { x, y: y + height },
+  ];
 }
 
 const messageOf = (failure: unknown) => (failure instanceof Error ? failure.message : String(failure));

@@ -4,7 +4,9 @@ import { darkness, inkThreshold } from '../../src/core/scoresheet/ink';
 import {
   cellQuad,
   FORMS,
-  formById,
+  type BlockForm,
+  type Form,
+  formOf,
   lineCount,
   moveNumber,
   UNIT_SQUARE,
@@ -70,7 +72,14 @@ describe('fitTransform', () => {
   });
 });
 
-describe.each(FORMS)('snapGrid on $name', (form) => {
+/** All blocks of these forms are alike. */
+function blockOf({ blocks: [block] }: Form): BlockForm {
+  if (!block) throw new Error('This form has no blocks');
+  return block;
+}
+
+describe.each(FORMS)('snapGrid on $name', (known) => {
+  const form = blockOf(known);
   const FLAT = flatSize(form);
   const last = lineCount(form) - 1;
   /** Draws the rules displaced by `shift`, leaving out anything `hidden`. */
@@ -155,8 +164,8 @@ describe.each(FORMS)('snapGrid on $name', (form) => {
 });
 
 describe('cells', () => {
-  const boxes = formById('three-by-20');
-  const open = formById('two-by-27');
+  const boxes = formOf('three-by-20');
+  const open = formOf('two-by-27');
 
   it('number moves down each block in turn', () => {
     expect(moveNumber(boxes, 0, 0)).toBe(1);
@@ -169,12 +178,12 @@ describe('cells', () => {
     const nodes = Array.from({ length: 28 }, (_, line) =>
       [0, 1, 2, 3, 4].map((column) => ({ x: column, y: line })),
     );
-    expect(cellQuad(boxes, nodes, 0, 'white')[0]).toEqual({ x: 1, y: 1 });
-    expect(cellQuad(boxes, nodes, 19, 'black')[2]).toEqual({ x: 3, y: 21 });
+    expect(cellQuad(blockOf(boxes), nodes, 0, 'white')[0]).toEqual({ x: 1, y: 1 });
+    expect(cellQuad(blockOf(boxes), nodes, 19, 'black')[2]).toEqual({ x: 3, y: 21 });
     // A little wider at the open sides, where writing can run on.
-    expect(cellQuad(open, nodes, 0, 'white')[0]).toEqual({ x: -0.06, y: 0 });
-    expect(cellQuad(open, nodes, 0, 'white')[1]).toEqual({ x: 1, y: 0 });
-    expect(cellQuad(open, nodes, 26, 'black')[2]).toEqual({ x: 4.06, y: 27 });
+    expect(cellQuad(blockOf(open), nodes, 0, 'white')[0]).toEqual({ x: -0.06, y: 0 });
+    expect(cellQuad(blockOf(open), nodes, 0, 'white')[1]).toEqual({ x: 1, y: 0 });
+    expect(cellQuad(blockOf(open), nodes, 26, 'black')[2]).toEqual({ x: 4.06, y: 27 });
   });
 });
 

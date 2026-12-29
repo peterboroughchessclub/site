@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FORMS, UNIT_SQUARE, type Quad } from '../../src/core/scoresheet/layout';
+import { FORMS, movesOnly, UNIT_SQUARE, type Quad } from '../../src/core/scoresheet/layout';
 import { describeSheet, packSheet, sharedArea, unpackSheet } from '../../src/core/scoresheet/shared-sheet';
 
 const [form] = FORMS;
@@ -14,6 +14,7 @@ function description(writer: string | null = id) {
     matchesInk,
   });
   return describeSheet({
+    result: 'right',
     id,
     savedOn: '2026-12-29',
     form: form.id,
@@ -50,6 +51,31 @@ describe('a verified sheet', () => {
     const wrong = [{ id: '../x' }, { moves: ['<script>'] }, { cells: { '1w': 9 } }, { corners: [] }, { box: { x: 0, y: 0, width: 0.001, height: 1 } }, { writer: 'Anna' }];
     for (const change of wrong) expect(unpackSheet(await pack({ ...description(), ...change }))).toBeNull();
     expect(unpackSheet(new Uint8Array(jpeg))).toBeNull();
+  });
+
+  it('may have any form, but only one that makes sense', async () => {
+    const [block] = form.blocks.map(movesOnly);
+    if (!block) throw new Error('no block');
+    const own = { ...description(), form: [block, { ...block, rows: 22 }], corners: [UNIT_SQUARE, UNIT_SQUARE] };
+    expect(unpackSheet(await pack(own))?.sheet).toEqual(own);
+    const wrong = [
+      { form: 'four-by-9' },
+      { form: [] },
+      { form: [block] },
+      { form: [block, { ...block, rows: 1e6 }] },
+      { form: [block, { ...block, black: 9 }] },
+      { form: [block, { ...block, columns: [{ at: 1, ruled: true }, { at: 0, ruled: true }, { at: 0.5, ruled: true }] }] },
+      { form: null },
+    ];
+    for (const change of wrong) expect(unpackSheet(await pack({ ...own, ...change }))).toBeNull();
+  });
+
+  it('may be without moves or form only if it went wrong', async () => {
+    const empty = { ...description(), result: 'wrong', form: null, corners: [], moves: [], cells: {}, unlike: [] };
+    expect(unpackSheet(await pack(empty))?.sheet).toEqual(empty);
+    expect(unpackSheet(await pack({ ...empty, result: 'right' }))).toBeNull();
+    // From an app that was opened before there was a choice.
+    expect(unpackSheet(await pack({ ...description(), result: undefined }))?.sheet.result).toBe('right');
   });
 
   it('shows the grid, and little above it, where the names are', () => {

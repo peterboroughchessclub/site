@@ -4,6 +4,7 @@
  * This file does not know that it runs in a worker, so tests can call it from Node.
  */
 import type cvModule from '@techstark/opencv-js';
+import { findForm } from '../../core/scoresheet/find-form';
 import { blockLike, findBlocks, type Shape } from '../../core/scoresheet/find-blocks';
 import { findNames, HEADER, type Box } from '../../core/scoresheet/headers';
 import type { GrayImage } from '../../core/scoresheet/image';
@@ -11,13 +12,15 @@ import { darkness, inkThreshold } from '../../core/scoresheet/ink';
 import {
   cellQuad,
   defaultQuads,
-  formById,
+  formOf,
   FORMS,
   lineCount,
+  movesOnly,
   moveNumber,
   UNIT_SQUARE,
+  type BlockForm,
   type Form,
-  type FormId,
+  type FormChoice,
   type Nodes,
   type Point,
   type Quad,
@@ -79,12 +82,16 @@ const CLEAR_FIT = 0.7;
 const PARTIAL_FIT = 0.35;
 /** Space between blocks, as a share of a block's width. It differs from print to print. */
 const BLOCK_GAPS = [0.04, 0.08, 0.12];
+/** A known form is measured exactly, so it wins from a guess that is only a little better. */
+const CLOSE_ENOUGH = 1.15;
 
 export class ScoresheetPipeline {
   private readonly cv: OpenCv;
   /** Kept between calls, so that moving a corner does not repeat the slow steps. */
   private kept: { full: Mat; evened: Mat; horizontal: Mat; vertical: Mat } | null = null;
   private shapes: readonly Shape[] = [];
+  /** The form as the lines suggest it, if they make one. */
+  private worked: Candidate | null = null;
 
   constructor(cv: OpenCv) {
     this.cv = cv;
@@ -131,42 +138,70 @@ export class ScoresheetPipeline {
       this.keepLines(ink, vertical, 'vertical', track);
       const lines = track(new cv.Mat());
       cv.bitwise_or(horizontal, vertical, lines);
+      this.worked = this.workOut(toGray(ink));
 
       this.shapes = this.shapesIn(lines, horizontal, track);
       return {
         steps: { evened: toGray(evened), ink: toGray(ink), lines: toGray(lines) },
-        reading: this.detect(FORMS),
+        reading: this.read(this.detect(FORMS, this.worked)) ?? this.guess(this.worked?.form ?? FORMS[0]),
       };
     });
   }
 
-  /** Looks for one form only, chosen by the user. */
-  useForm(id: FormId): SheetReading {
-    return this.detect([formById(id)]);
+  /** Looks for one known form only, or, without a name, for any grid. */
+  useForm(choice: FormChoice): SheetReading {
+    if (typeof choice !== 'string') {
+      return this.read(this.worked) ?? this.guess({ ...FORMS[0], id: 'other', blocks: FORMS[0].blocks.map(movesOnly) });
+    }
+    const form = formOf(choice);
+    return this.read(this.detect([form], null)) ?? this.guess(form);
+  }
+
+  /** Works out a form that is not one of the known ones. */
+  private workOut(ink: GrayImage): Candidate | null {
+    const { horizontal, vertical } = this.require();
+    const found = findForm({
+      width: ink.width,
+      height: ink.height,
+      horizontal: toGray(horizontal).data,
+      vertical: toGray(vertical).data,
+      ink: ink.data,
+    });
+    if (!found) return null;
+    const { form, corners } = found;
+    const grids = form.blocks.map((block, index) => this.fitGrid(block, corners[index] ?? UNIT_SQUARE));
+    return averageFit(grids) >= MIN_FIT ? { form, grids } : null;
   }
 
   /**
    * Fits every form that has the right number of blocks, and keeps the one whose printed
    * lines are really there.
    */
-  private detect(forms: readonly [Form, ...Form[]]): SheetReading {
-    const { cols, rows } = this.require().evened;
-    let best: { form: Form; grids: BlockGrid[]; score: number } | null = null;
+  private detect(forms: readonly Form[], worked: Candidate | null): Candidate | null {
+    let best: (Candidate & { score: number }) | null = null;
     for (const form of forms) {
-      const blocks = findBlocks(this.shapes, WORKING_HEIGHT, form.blocks);
+      const blocks = findBlocks(this.shapes, WORKING_HEIGHT, form.blocks.length);
       const grids =
-        blocks?.map((block) => this.fitGrid(form, block.corners)) ?? this.growFromOneBlock(form);
+        blocks?.map((block, index) => this.fitGrid(blockOf(form, index), block.corners)) ?? this.growFromOneBlock(form);
       if (!grids) continue;
       const score = averageFit(grids);
       if (score >= MIN_FIT && score > (best?.score ?? 0)) best = { form, grids, score };
     }
-    if (best) {
-      const { form, grids } = best;
-      return { detected: true, ...this.cutCells(form, grids), names: this.cutNames(form, grids) };
-    }
+    if (!worked) return best;
+    // Several forms can fit the same lines, but the right one leaves few of them unexplained.
+    return best && explained(best) * CLOSE_ENOUGH >= explained(worked) ? best : worked;
+  }
 
-    const [form] = forms;
-    const grids = defaultQuads(form, cols, rows).map((quad) => this.fitGrid(form, quad));
+  private read(candidate: Candidate | null): SheetReading | null {
+    if (!candidate) return null;
+    const { form, grids } = candidate;
+    return { detected: true, ...this.cutCells(form, grids), names: this.cutNames(form, grids) };
+  }
+
+  /** Somewhere to start from by hand. */
+  private guess(form: Form): SheetReading {
+    const { cols, rows } = this.require().evened;
+    const grids = defaultQuads(form, cols, rows).map((quad, index) => this.fitGrid(blockOf(form, index), quad));
     return { detected: false, ...this.cutCells(form, grids), names: null };
   }
 
@@ -178,26 +213,27 @@ export class ScoresheetPipeline {
   private growFromOneBlock(form: Form): BlockGrid[] | null {
     // A grid stretched over two joined blocks can fit well too, but then its neighbours
     // are missing. So each start is judged by the whole set it leads to.
+    const count = form.blocks.length;
     let best: BlockGrid[] | null = null;
     for (const { corners } of blockLike(this.shapes, WORKING_HEIGHT).slice(0, 4)) {
-      const first = this.fitGrid(form, corners);
+      const first = this.fitGrid(blockOf(form, 0), corners);
       if (first.found < CLEAR_FIT) continue;
       const grids = [first];
       for (const direction of [1, -1] as const) {
         let last = first;
-        while (grids.length < form.blocks) {
-          const next = this.neighbour(form, last, direction);
+        while (grids.length < count) {
+          const next = this.neighbour(blockOf(form, 0), last, direction);
           if (!next) break;
           grids.splice(direction === 1 ? grids.length : 0, 0, next);
           last = next;
         }
       }
-      if (grids.length === form.blocks && averageFit(grids) > averageFit(best ?? [])) best = grids;
+      if (grids.length === count && averageFit(grids) > averageFit(best ?? [])) best = grids;
     }
     return best;
   }
   /** The block to the right (1) or left (-1) of another, if its lines are there. */
-  private neighbour(form: Form, { nodes }: BlockGrid, direction: 1 | -1): BlockGrid | null {
+  private neighbour(form: BlockForm, { nodes }: BlockGrid, direction: 1 | -1): BlockGrid | null {
     const toPhoto = fitTransform(flatCorners(form), outerCorners(form, nodes));
     if (!toPhoto) return null;
     const [left, right] = flatCorners(form);
@@ -211,11 +247,13 @@ export class ScoresheetPipeline {
     return best && best.found >= PARTIAL_FIT ? best : null;
   }
   /** Repeats the last steps with block corners placed by the user. */
-  adjust(id: FormId, corners: readonly Quad[]): SheetReading {
+  adjust(choice: FormChoice, corners: readonly Quad[]): SheetReading {
     const { cols, rows } = this.require().evened;
-    const form = formById(id);
+    const form = formOf(choice);
     const quads = corners.map((quad) => mapQuad(quad, ({ x, y }) => ({ x: x * cols, y: y * rows })));
-    const grids = quads.map((quad) => this.fitGrid(form, quad));
+    // Corners of a known form are found, or from when only those could be adjusted.
+    const placed = form.id === 'other';
+    const grids = quads.map((quad, index) => this.fitGrid(blockOf(form, index), quad, placed));
     return { detected: true, ...this.cutCells(form, grids), names: this.cutNames(form, grids) };
   }
 
@@ -288,15 +326,16 @@ export class ScoresheetPipeline {
     const cut: CutCell[] = [];
 
     grids.forEach(({ nodes, found }, block) => {
-      for (let row = 0; row < form.rows; row++) {
+      const own = blockOf(form, block);
+      for (let row = 0; row < own.rows; row++) {
         for (const side of ['white', 'black'] as const) {
           const number = moveNumber(form, block, row);
-          cut.push(this.cutCell(cellQuad(form, nodes, row, side), number, side));
+          cut.push(this.cutCell(cellQuad(own, nodes, row, side), number, side));
         }
       }
       const fraction = ({ x, y }: Point) => ({ x: x / evened.cols, y: y / evened.rows });
       blocks.push({
-        corners: mapQuad(outerCorners(form, nodes), fraction),
+        corners: mapQuad(outerCorners(own, nodes), fraction),
         nodes: nodes.map((line) => line.map(fraction)),
         found,
       });
@@ -311,8 +350,8 @@ export class ScoresheetPipeline {
     const { full, evened } = this.require();
     const [first, last] = [grids[0], grids.at(-1)];
     if (!first || !last) return null;
-    const [topLeft, , , bottomLeft] = outerCorners(form, first.nodes);
-    const [, topRight, bottomRight] = outerCorners(form, last.nodes);
+    const [topLeft, , , bottomLeft] = outerCorners(blockOf(form, 0), first.nodes);
+    const [, topRight, bottomRight] = outerCorners(blockOf(form, grids.length - 1), last.nodes);
     const scale = full.rows / evened.rows;
     const corners = [topLeft, topRight, bottomRight, bottomLeft].map(({ x, y }) => ({ x: x * scale, y: y * scale }));
     const { width, height, gridHeight } = HEADER;
@@ -339,15 +378,18 @@ export class ScoresheetPipeline {
     });
   }
 
-  /** Alternates between flattening the block and snapping its lines, improving each time. */
-  private fitGrid(form: Form, quad: Quad): BlockGrid {
+  /**
+   * Alternates between flattening the block and snapping its lines, improving each time. But each
+   * time could move it further from corners that were `placed` by hand.
+   */
+  private fitGrid(form: BlockForm, quad: Quad, placed = false): BlockGrid {
     let toPhoto = fitTransform(flatCorners(form), quad);
 
     let best: { grid: SnappedGrid; toPhoto: Matrix3 } | null = null;
 
-    for (let round = 0; round < 4 && toPhoto; round++) {
+    for (let round = 0; round < (placed ? 1 : 4) && toPhoto; round++) {
       const matrix: Matrix3 = toPhoto;
-      const grid = this.snap(form, matrix);
+      const grid = this.snap(form, matrix, placed);
       if (best && grid.found < best.grid.found) break;
       best = { grid, toPhoto: matrix };
 
@@ -372,7 +414,7 @@ export class ScoresheetPipeline {
     };
   }
 
-  private snap(form: Form, toPhoto: Matrix3): SnappedGrid {
+  private snap(form: BlockForm, toPhoto: Matrix3, placed: boolean): SnappedGrid {
     const { width, height } = flatSize(form);
     const { horizontal, vertical } = this.require();
     return this.withMats((track) => {
@@ -380,7 +422,7 @@ export class ScoresheetPipeline {
       // allocation makes that memory grow, existing views silently become empty.
       const flatten = (source: Mat) =>
         toGray(this.warp(source, toPhoto, width, height, 0, track)).data;
-      return snapGrid(form, flatten(horizontal), flatten(vertical));
+      return snapGrid(form, flatten(horizontal), flatten(vertical), placed);
     });
   }
 
@@ -456,6 +498,11 @@ export class ScoresheetPipeline {
   }
 }
 
+interface Candidate {
+  readonly form: Form;
+  readonly grids: readonly BlockGrid[];
+}
+
 type Track = (mat: Mat) => Mat;
 type BlockGrid = Pick<SheetBlock, 'nodes' | 'found'>;
 type CutCell = Omit<MoveCell, 'written'> & { readonly darkness: number };
@@ -492,24 +539,35 @@ function ruleEnds(
   return [topLeft, topRight, bottomRight, bottomLeft];
 }
 
+function blockOf(form: Form, index: number): BlockForm {
+  const block = form.blocks[index];
+  if (!block) throw new RangeError(`This form has no block ${index + 1}`);
+  return block;
+}
+
+/** How many crossings of printed lines a form accounts for. */
+function explained({ form, grids }: Candidate): number {
+  return grids.reduce((sum, { found }, index) => sum + found * lineCount(movesOnly(blockOf(form, index))), 0);
+}
+
 function averageFit(grids: readonly BlockGrid[]): number {
   return grids.reduce((sum, { found }) => sum + found, 0) / Math.max(1, grids.length);
 }
 
-/** The corners of the printed part on perfectly flat paper. */
-function flatCorners(form: Form): Quad {
+/** The same corners on perfectly flat paper. */
+function flatCorners(form: BlockForm): Quad {
   const right = form.columns.length - 1;
   const bottom = lineCount(form) - 1;
   return [
-    flatNode(form, form.firstRule, 0),
-    flatNode(form, form.firstRule, right),
+    flatNode(form, form.top, 0),
+    flatNode(form, form.top, right),
     flatNode(form, bottom, right),
     flatNode(form, bottom, 0),
   ];
 }
-/** The corners of the printed part, which are what a person can see and drag to. */
-function outerCorners(form: Form, nodes: Nodes): Quad {
-  const first = nodes[form.firstRule];
+/** The corners that a person can drag. */
+function outerCorners(form: BlockForm, nodes: Nodes): Quad {
+  const first = nodes[form.top];
   const last = nodes.at(-1);
   const corners = [first?.[0], first?.at(-1), last?.at(-1), last?.[0]];
   const [a, b, c, d] = corners;

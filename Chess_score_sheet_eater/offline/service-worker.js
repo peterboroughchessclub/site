@@ -5,7 +5,7 @@
  * The build puts the list of files in place of __FILES__ (see plugin.ts). Each is stored
  * with a hash of its contents, so that a new version of the app downloads only the files
  * that changed. A new version of this script waits until all pages of the old one are
- * closed; until then they keep the files they were built with.
+ * closed, or until someone presses Reload; until then they keep the files they were built with.
  */
 const FILES = __FILES__;
 const CACHE = 'scoresheet-files';
@@ -31,8 +31,9 @@ self.addEventListener('fetch', (event) => {
   if (file) event.respondWith(answer(file, request));
 });
 
-/** Lets the page find out what there is to download. */
+/** Lets the page find out what there is to download, and change to a new version at once. */
 self.addEventListener('message', (event) => {
+  if (event.data === 'activate') event.waitUntil(self.skipWaiting());
   if (event.data === 'files') {
     event.ports[0].postMessage(FILES.map((file) => ({ ...file, key: keyOf(file) })));
   }

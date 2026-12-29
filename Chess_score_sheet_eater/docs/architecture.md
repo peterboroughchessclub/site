@@ -137,11 +137,15 @@ so each carries an id, and `SheetReader.open(photo)` can simply return a Promise
 ### 11. Printed forms are data
 `FORMS` in `layout.ts` describes each form: how many blocks and rows, where the columns are, and which
 boundaries are really printed. The scanner fits every form that has the right number of blocks and
-keeps the one whose lines are actually there. The user can also choose a form. Supporting another
-form means adding a description, a test photo, and nothing else.
+keeps the one whose lines are actually there. The user can also choose a form. 
 
-*Known gap:* every form must be blocks of ruled lines with moves numbered down each block. The
-scanner cannot learn an unknown form, and it does not check the printed numbers.
+Other forms are **worked out from the photo** (`find-form.ts`). All of them have a tall stack of evenly spaced rules, with
+vertical ones between White and Black. The widest columns hold the moves. The printed numbers tell where the first move is. Where
+writing hides the rules of a block, they are followed from the block beside it. On 214 photos of a form it was not made for, it
+found every block and row on 208. A known form is preferred if it explains the lines about as well.
+
+*Known gap:* every form must have a rule between White and Black, and moves numbered down each block. Rows only
+marked by dots, or by nothing, have to be set by hand. The scanner looks where numbers are, but does not read them.
 
 ### 12. Save by itself, and only what cannot be worked out again
 There is no Save button. `SessionProvider` stores the game whenever it changes. A famous game that you only
@@ -336,10 +340,11 @@ Nothing does, unless the user presses a button for it. There are two:
   only says who they are, and OpenAI offers it to selected partners (December 2026). So the user carries the question
   there and the answer back. The answer is only text from outside: it becomes a suggestion if it names a legal move,
   and nothing changes until the user accepts it.
-- **Save as verified sheet** (`shared-sheet.ts`, `VerifiedSheet.tsx`). The photo is drawn anew, with everything outside the grid
+- **Send this sheet** (`shared-sheet.ts`, `VerifiedSheet.tsx`). The photo is drawn anew, with everything outside the grid
   painted over. That also drops the hidden data of a photo, such as where it was taken. The file also says where in
   the photo the grid was: the reader scales a photo by its height, so it reads a cropped one differently until that is
-  put back in its place.
+  put back in its place. A sheet that the app got wrong can be sent too: then the user draws the part to send, because
+  the grid may be wrong as well, and the file says that its moves are not checked.
 
 **The app and the service share one check.** `unpackSheet` is written once and used by the Worker in `server`, so the two
 cannot disagree about what a sheet is. `server/service.ts` knows only a small interface of the storage, so its

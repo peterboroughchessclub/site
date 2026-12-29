@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useLibrary } from '../../app/library-context';
+import { canSend } from '../../services/shared-sheets';
 import type { SavedScan } from '../../services/storage';
 import { Button } from '../../components/Button';
 import { Notice } from '../../components/Notice';
@@ -54,6 +55,9 @@ export function ScanNotice({ gameId, doubts, moves }: ScanNoticeProps) {
         onClick={() => void navigate('/scan', { state: { check: doubts > 0 } })}
       >
         {doubts > 0 ? 'Check them' : 'See the photo'}
+      </Button>
+      <Button onClick={() => void navigate('/scan', { state: { share: true } })}>
+        {canSend ? 'Send this sheet' : 'Save this sheet'}
       </Button>
     </Notice>
   );

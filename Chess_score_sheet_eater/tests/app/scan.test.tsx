@@ -4,7 +4,16 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../../src/app/App';
-import { defaultQuads, FORMS, formById, moveNumber, UNIT_SQUARE } from '../../src/core/scoresheet/layout';
+import {
+  defaultQuads,
+  FORMS,
+  formOf,
+  lineCount,
+  moveNumber,
+  type BlockForm,
+  type Form,
+  type Quad,
+} from '../../src/core/scoresheet/layout';
 import { readCells } from '../../src/services/recognition/read-cells';
 import { readNames } from '../../src/services/names/read-names';
 import { findGame } from '../../src/services/reconstruction/find-game';
@@ -32,13 +41,21 @@ vi.mock('../../src/services/position-judge', () => ({
 
 const image: GrayImage = { width: 1, height: 1, data: new Uint8Array(1) };
 
-function reading({ detected = true, found = 1, form = FORMS[0] } = {}): SheetReading {
-  const nodes = [UNIT_SQUARE, UNIT_SQUARE];
+/** Crossings of a perfectly flat block. */
+function nodesIn([a, b, , d]: Quad, block?: BlockForm) {
+  if (!block) return [];
+  const last = lineCount(block) - 1;
+  return Array.from({ length: last + 1 }, (_, line) =>
+    block.columns.map(({ at }) => ({ x: a.x + (b.x - a.x) * at, y: a.y + ((d.y - a.y) * line) / last })),
+  );
+}
+
+function reading({ detected = true, found = 1, form = FORMS[0] as Form } = {}): SheetReading {
   return {
     form,
     detected,
     names: null,
-    blocks: defaultQuads(form, 1, 1).map((corners) => ({ corners, nodes, found })),
+    blocks: defaultQuads(form, 1, 1).map((corners, index) => ({ corners, nodes: nodesIn(corners, form.blocks[index]), found })),
     cells: Array.from({ length: 60 }, (_, row) => moveNumber(form, 0, row)).flatMap((number) =>
       (['white', 'black'] as const).map((side) => ({ number, side, image, written: number <= 3 })),
     ),
@@ -507,23 +524,72 @@ describe('scan screen', () => {
     const request = FakeWorker.requests.at(-1);
     if (request?.type !== 'adjust') throw new Error('no adjustment was sent');
     const [first, second] = defaultQuads(FORMS[0], 1, 1);
-    expect(request.corners[0]).toEqual(first);
-    expect(request.corners[1]?.[0].x).toBeCloseTo((second?.[0].x ?? NaN) + 0.002);
+    // The corners stand around the moves: right of the numbers, and below the header.
+    const [topLeft, topRight, , bottomLeft] = second ?? [];
+    if (!first || !topLeft || !topRight || !bottomLeft) throw new Error('no corners');
+    expect(request.corners[0]?.[1].x).toBeCloseTo(first[1].x);
+    expect(request.corners[1]?.[0].x).toBeCloseTo(topLeft.x + (topRight.x - topLeft.x) * 0.12 + 0.002);
+    expect(request.corners[1]?.[0].y).toBeCloseTo(topLeft.y + (bottomLeft.y - topLeft.y) / 21);
   });
 
   it('looks again when another form is chosen', async () => {
     FakeWorker.answer = (request) =>
       request.type === 'useForm'
-        ? { id: request.id, type: 'adjusted', reading: reading({ form: formById(request.form) }) }
+        ? { id: request.id, type: 'adjusted', reading: reading({ form: formOf(request.form) }) }
         : opened(request.id, reading());
     const user = await scan();
     await user.click(await screen.findByRole('button', { name: 'Adjust grid' }));
     await user.click(screen.getByRole('button', { name: '41–60' }));
-    await user.selectOptions(screen.getByLabelText('Form'), '2 blocks of 27');
+    await user.selectOptions(screen.getByLabelText('Find'), '2 blocks of 27');
 
     // The third block is gone, so the last remaining one is selected.
     expect(await screen.findByRole('button', { name: '28–54' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.queryByRole('button', { name: '41–60' })).not.toBeInTheDocument();
+  });
+
+  it('takes any number of blocks and rows', async () => {
+    FakeWorker.answer = (request) =>
+      request.type === 'adjust'
+        ? { id: request.id, type: 'adjusted', reading: reading({ form: formOf(request.form) }) }
+        : opened(request.id, reading({ detected: false }));
+    const user = await scan();
+    await user.click(await screen.findByRole('button', { name: '41–60' }));
+    await user.click(screen.getByRole('button', { name: 'Remove this block' }));
+    await vi.waitFor(() => expect(screen.queryByRole('button', { name: '41–60' })).not.toBeInTheDocument());
+
+    await user.selectOptions(screen.getByLabelText('Rows in this block'), '30');
+    expect(await screen.findByRole('button', { name: '21–50' })).toHaveAttribute('aria-pressed', 'true');
+    await user.click(screen.getByRole('button', { name: 'Add a block' }));
+    expect(await screen.findByRole('button', { name: '51–80' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('does not leave for the board while someone adjusts the grid', async () => {
+    let finish: (found: typeof FOUND) => void = () => undefined;
+    vi.mocked(findGame).mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    const user = await scan();
+    await user.click(await screen.findByRole('button', { name: 'Adjust grid' }));
+    await vi.waitFor(() => expect(findGame).toHaveBeenCalled());
+    finish(FOUND);
+    expect(await screen.findByText(/^1 move still needs a check/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Done adjusting' })).toBeInTheDocument();
+  });
+
+  it('lets people send a sheet that it could not read', async () => {
+    FakeWorker.answer = ({ id }) => opened(id, reading({ detected: false }));
+    const user = await scan();
+    await user.click(await screen.findByRole('button', { name: /this sheet$/ }));
+    expect(screen.getByRole('radio', { name: /every move with the sheet/ })).toBeDisabled();
+    expect(screen.getByRole('radio', { name: /I gave up/ })).toBeChecked();
+    expect(screen.getByAltText(/the part that will be sent/)).toBeInTheDocument();
+  });
+
+  it('leads from the board to sending the sheet, also while moves are in doubt', async () => {
+    vi.mocked(findGame).mockResolvedValue(FOUND);
+    const user = await scan();
+    await screen.findByRole('button', { name: 'Check them' });
+    await user.click(screen.getByRole('button', { name: /this sheet$/ }));
+    expect(await screen.findByText(/^1 move still needs a check/)).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /every move with the sheet/ })).toBeEnabled();
   });
 
   it('names the moves to check when part of the grid was hard to see', async () => {
