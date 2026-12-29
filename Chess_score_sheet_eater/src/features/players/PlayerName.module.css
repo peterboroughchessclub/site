@@ -1,0 +1,52 @@
+.player {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.25rem;
+}
+
+.whiteChip,
+.blackChip {
+  flex: none;
+  width: 0.875rem;
+  height: 0.875rem;
+  border: 1px solid var(--text-muted);
+  border-radius: 2px;
+  background: #fff;
+}
+
+.blackChip {
+  background: #1b2429;
+}
+
+/* Looks like text until someone points at it. */
+.player .name {
+  flex: 1;
+  min-width: 0;
+  max-width: 20rem;
+  padding: 0.25rem 0.375rem;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+}
+
+.player .name:hover,
+.player .name:focus {
+  background: var(--surface);
+  border-color: var(--line);
+}
+
+.guess {
+  flex: none;
+  padding: 0.25rem 0.5rem;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.875rem;
+  background: none;
+  border: 1px dashed var(--text-muted);
+  border-radius: var(--radius);
+  cursor: pointer;
+}

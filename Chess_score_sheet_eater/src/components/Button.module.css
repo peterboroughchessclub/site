@@ -1,0 +1,41 @@
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 2.5rem;
+  padding: 0.375rem 0.875rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.plain {
+  background: var(--surface);
+}
+
+.plain:hover:enabled {
+  border-color: var(--text-muted);
+}
+
+.primary {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--on-ink);
+}
+
+.primary:hover:enabled {
+  filter: brightness(1.12);
+}
+
+/* One of several choices, or a switch that is on. */
+.plain[aria-pressed='true'] {
+  background: var(--ink-wash);
+  border-color: var(--ink);
+}
+
+.button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}

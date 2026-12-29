@@ -1,0 +1,9 @@
+{
+  // Separate from the app so that Node's types are available to tests but not to src.
+  "extends": "./tsconfig.app.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.tests.tsbuildinfo",
+    "types": ["vite/client", "node"]
+  },
+  "include": ["tests", "measure", "server"]
+}

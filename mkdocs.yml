@@ -111,6 +111,8 @@ nav:
     - CAMBS ICC 24: CAMBS_INDIVIDUAL_CHESS_CHAMPIONSHIP_2024.md
     - Submit pgn: submitpgn.md
     - Game of the week: GameOfTheWeek.md
+    # A separate app, see the folder Chess_score_sheet_eater.
+    - Score sheet reader: /Chess_score_sheet_eater/
     # - Software skills: websiteDevelopmentIdeas.md
     - Contact us: contactus.md
   

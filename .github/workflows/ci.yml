@@ -20,6 +20,15 @@ jobs:
           path: .cache
           restore-keys: |
             mkdocs-material-
+      # The app has a folder of its own. Its finished build is put into the website here, because
+      # publishing replaces everything that is online. If this fails, the old website stays as it is.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: Chess_score_sheet_eater/package-lock.json
+      - run: npm ci && npm run build -- --outDir ../docs/Chess_score_sheet_eater --emptyOutDir
+        working-directory: Chess_score_sheet_eater
       - run: pip install mkdocs-material mkdocs-pdf mkdocs-macros-plugin
       - run: mkdocs build
       - run: mkdocs gh-deploy --force

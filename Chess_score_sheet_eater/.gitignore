@@ -1,0 +1,15 @@
+node_modules
+dist
+*.local
+*.log
+.DS_Store
+.vscode/*
+!.vscode/extensions.json
+
+# Photos of real scoresheets contain people's names and handwriting.
+/scoresheets
+# Training data, Python packages and unfinished models. See training/README.md.
+/training/data
+/training/.venv
+/training/runs
+__pycache__/

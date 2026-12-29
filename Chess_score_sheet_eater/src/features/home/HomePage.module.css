@@ -1,0 +1,47 @@
+.page {
+  display: grid;
+  gap: 2rem;
+}
+
+.intro {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr));
+  gap: 1rem;
+  margin-top: 0.75rem;
+}
+
+.more {
+  margin-top: 0.75rem;
+}
+
+.notice {
+  margin-top: 0.75rem;
+}
+
+.offline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  margin-top: 0.5rem;
+  color: var(--text-muted);
+}
+
+.credits {
+  color: var(--text-muted);
+  font-size: 0.875rem;
+}

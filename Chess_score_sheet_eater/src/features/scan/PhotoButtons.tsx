@@ -1,0 +1,53 @@
+import { useRef, useState, type ChangeEvent } from 'react';
+import { Button } from '../../components/Button';
+import { hasCameraApp } from '../../services/camera';
+import { CameraDialog } from './CameraDialog';
+import styles from './ScanPage.module.css';
+
+interface PhotoButtonsProps {
+  /** Names the file input, for screen readers. */
+  label: string;
+  variant?: 'primary' | 'plain';
+  disabled: boolean;
+  onPhoto: (photo: File) => void;
+}
+
+export function PhotoButtons({ label, variant = 'plain', disabled, onPhoto }: PhotoButtonsProps) {
+  const chooser = useRef<HTMLInputElement>(null);
+  const cameraApp = useRef<HTMLInputElement>(null);
+  const [filming, setFilming] = useState(false);
+
+  function handleFile(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (file) onPhoto(file);
+    // Lets the same file be chosen again.
+    event.target.value = '';
+  }
+
+  return (
+    <div className={styles.actions}>
+      <Button
+        variant={variant}
+        disabled={disabled}
+        onClick={() => (hasCameraApp() ? cameraApp.current?.click() : setFilming(true))}
+      >
+        Take photo
+      </Button>
+      <Button disabled={disabled} onClick={() => chooser.current?.click()}>
+        Choose photo
+      </Button>
+      {/* `capture` asks a phone to open its camera app directly. Computers ignore it. */}
+      <input ref={cameraApp} type="file" accept="image/*" capture="environment" hidden onChange={handleFile} />
+      <input ref={chooser} type="file" accept="image/*" hidden aria-label={label} onChange={handleFile} />
+      {filming && (
+        <CameraDialog
+          onPhoto={(photo) => {
+            setFilming(false);
+            onPhoto(photo);
+          }}
+          onClose={() => setFilming(false)}
+        />
+      )}
+    </div>
+  );
+}
