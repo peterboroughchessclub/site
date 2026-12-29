@@ -161,7 +161,6 @@ type Step = readonly Source[];
 
 interface FoundMove extends Omit<ReconstructedMove, 'cells'> {
   readonly step: number | null;
-  readonly better: string | null;
 }
 
 /** The best game, with its moves tied to steps instead of cells. */
@@ -175,11 +174,17 @@ interface Found {
 /** Work that comes up again and again in the searches of one game. */
 interface Shared {
   /** By position. */
-  readonly moves: Map<string, readonly LegalMove[]>;
+  readonly moves: Map<string, MovesFrom>;
   /** By step and move: how well the move explains each cell. */
   readonly ink: Map<Step, Map<number, readonly number[]>>;
   /** By step: the castling that seems to come after it. */
   readonly castling: Map<Step, readonly Castling[]>;
+}
+
+interface MovesFrom {
+  readonly moves: readonly LegalMove[];
+  /** See `inkKey`. */
+  readonly inkKeys: readonly number[];
 }
 
 /** A position reached after some number of steps. Games that meet here are merged. */
@@ -204,6 +209,45 @@ interface Edge {
   readonly matchesInk: boolean;
   readonly score: number;
 }
+
+/**
+ * Everything that could have happened at one step. There are thousands and few are kept, so these are
+ * columns of a table: an object for each would take longer than all the rest.
+ */
+class Ways {
+  readonly from: Node[] = [];
+  readonly missing: (LegalMove | null)[] = [];
+  readonly move: (LegalMove | null)[] = [];
+  readonly matchesInk: boolean[] = [];
+  readonly score: number[] = [];
+  /** The score of the whole game up to here, less what a later castling says against it. */
+  readonly rank: number[] = [];
+  top = -Infinity;
+
+  edge(index: number): Edge {
+    return {
+      from: this.from[index] as Node,
+      missing: this.missing[index] ?? null,
+      move: this.move[index] ?? null,
+      matchesInk: this.matchesInk[index] ?? false,
+      score: this.score[index] ?? 0,
+    };
+  }
+
+  /** The ways within `HOPELESS` of the best, likeliest first. They are sorted a few at a time, as someone asks. */
+  *likeliestFirst(): Generator<number> {
+    const groups: number[][] = [];
+    this.rank.forEach((rank, index) => {
+      const behind = this.top - rank;
+      if (behind <= HOPELESS) (groups[Math.floor(behind * GROUPS)] ??= []).push(index);
+    });
+    for (const group of groups) {
+      if (group) yield* group.sort((a, b) => (this.rank[b] ?? 0) - (this.rank[a] ?? 0));
+    }
+  }
+}
+/** For each step of 1 in the log-likelihood. */
+const GROUPS = 4;
 
 /** The game that most likely goes on from some first moves, as far as the next cells tell. */
 export interface Beginning {
@@ -250,6 +294,12 @@ export class GameSearch {
     };
   }
 
+  /** How well the likeliest game fits, from a narrow search that does not look into any doubts. */
+  quickScore(): number {
+    const steps = this.stepsOf(this.pairUp([]).pairs);
+    return findLayers(this.start, steps, this.shared(steps), { beam: QUICK_BEAM }).at(-1)?.[0]?.best ?? 0;
+  }
+
   /**
    * Tries several beginnings against the cells just after them. This is a quick comparison of
    * moves for one place, and says nothing about the rest of the game.
@@ -261,7 +311,7 @@ export class GameSearch {
     return beginnings.map((known) => {
       let layer = [nodeAt(this.start)];
       for (const step of steps.slice(0, known.length + NEXT_CELLS)) {
-        layer = merge(extend(layer, step, known, work, 1), known, QUICK_BEAM, work.castling.get(step));
+        layer = merge(extend(layer, step, known, work, 1), known, QUICK_BEAM);
       }
       const moves: string[] = [];
       for (let edge = layer[0]?.bestEdge; edge; edge = edge.from.bestEdge) {
@@ -318,7 +368,7 @@ export class GameSearch {
 export function chooseNotation(start: Position, entries: readonly Entry[]): Notation {
   const scored = NOTATIONS.map((notation) => ({
     notation,
-    score: reconstruct(start, [{ entries, notation }], { beam: QUICK_BEAM }).score,
+    score: new GameSearch(start, [{ entries, notation }]).quickScore(),
   }));
   return scored.reduce((best, next) => (next.score > best.score ? next : best)).notation;
 }
@@ -394,16 +444,26 @@ function search(
   start: Position,
   steps: readonly Step[],
   work: Shared,
-  { known = [], beam = DEFAULT_BEAM, onProgress }: SearchOptions,
+  options: SearchOptions,
 ): Found {
+  const { known = [], beam = DEFAULT_BEAM } = options;
+  const layers = findLayers(start, steps, work, options);
+  return describe(layers, known, steps, work, (sans) => search(start, steps, work, { known: sans, beam }));
+}
+
+/** The best games after each step. */
+function findLayers(
+  start: Position,
+  steps: readonly Step[],
+  work: Shared,
+  { known = [], beam = DEFAULT_BEAM, onProgress }: SearchOptions,
+): Node[][] {
   let layer: Node[] = [nodeAt(start)];
-  const layers = steps.map((step, index) => {
-    layer = merge(extend(layer, step, known, work, beam / GAP_SHARE), known, beam, work.castling.get(step));
+  return steps.map((step, index) => {
+    layer = merge(extend(layer, step, known, work, beam / GAP_SHARE), known, beam);
     onProgress?.(index + 1, steps.length);
     return layer;
   });
-  const found = describe(layers, known, steps, work);
-  return goBack(found, (sans) => search(start, steps, work, { known: sans, beam })) ?? found;
 }
 
 const nodeAt = (start: Position): Node => ({
@@ -414,25 +474,6 @@ const nodeAt = (start: Position): Node => ({
   bestEdge: null,
   edges: [],
 });
-
-/**
- * Even a wide search can drop the right game too early. When a rival turns out to lead to a
- * better one, the search runs again from there. The moves before it keep their doubts.
- */
-function goBack({ moves, score }: Found, searchAgain: (known: string[]) => Found): Found | null {
-  const ply = moves.findIndex(({ better }) => better !== null);
-  const move = moves[ply];
-  if (!move?.better) return null;
-  const { better } = move;
-  const again = searchAgain([...moves.slice(0, ply).map(({ san }) => san), better]);
-  if (again.score <= score) return null;
-  const options = [{ san: move.san, probability: move.probability }, ...move.alternatives];
-  const continued = continueFrom(moves, ply, again.moves);
-  return {
-    ...again,
-    moves: continued.map((next, index) => (index === ply ? { ...next, ...pick(options, better) } : next)),
-  };
-}
 
 /**
  * Joins the moves of a game to those of a later search that took the first ones for granted.
@@ -489,7 +530,7 @@ function settle(
     const before = rivals.map(({ score }) => score);
     for (const rival of running) {
       const edges = extend(rival.layer, step, known, work, RIVAL_BEAM / GAP_SHARE);
-      rival.layer = merge(edges, known, RIVAL_BEAM, work.castling.get(step));
+      rival.layer = merge(edges, known, RIVAL_BEAM);
       rival.score = scoreOf(rival.layer);
     }
     const isKept = running.some(({ layer }) => layer.some(({ key }) => key === bestGame[index]));
@@ -527,22 +568,46 @@ function inkKey({ side, from, to, piece, captured, promotion, enPassant, castles
 }
 const PIECES = 'PNBRQK';
 
-/** Everything that could have happened at one step. */
+/**
+ * Everything that could have happened at one step.
+ * @param only leaves out all but this move, after this missing one
+ */
 function extend(
   layer: readonly Node[],
   step: Step,
   known: readonly string[],
   work: Shared,
   gapParents: number,
-): Edge[] {
-  const edges: Edge[] = [];
+  only?: { readonly san: string; readonly missing: string | undefined },
+): Ways {
+  const ways = new Ways();
+  // Later castling says that the king has not moved, whatever an earlier cell seems to say.
+  // Waiting until the castling itself would be too late: by then, the games in which it is
+  // still possible may all have been dropped.
+  const later = work.castling.get(step) ?? [];
+  const add = (from: Node, missing: LegalMove | null, move: LegalMove | null, matchesInk: boolean, score: number) => {
+    if (only && (move?.san !== only.san || missing?.san !== only.missing)) return;
+    let rank = from.best + score;
+    if (rank < ways.top - HOPELESS) return;
+    if (later.length > 0) {
+      const { castling } = move ?? missing ?? from.position;
+      for (const { right, cost } of later) if (!castling.includes(right)) rank -= cost;
+      if (rank < ways.top - HOPELESS) return;
+    }
+    if (rank > ways.top) ways.top = rank;
+    ways.from.push(from);
+    ways.missing.push(missing);
+    ways.move.push(move);
+    ways.matchesInk.push(matchesInk);
+    ways.score.push(score);
+    ways.rank.push(rank);
+  };
   const written = step.length > 0;
 
   // The same moves come up in most of the games, so each is scored only once per step.
   const scores = work.ink.get(step) ?? new Map<number, readonly number[]>();
   work.ink.set(step, scores);
-  const inkScores = (move: LegalMove) => {
-    const key = inkKey(move);
+  const inkScores = (move: LegalMove, key: number) => {
     let found = scores.get(key);
     if (!found) {
       found = step.map(({ reading, notation }) =>
@@ -562,46 +627,55 @@ function extend(
   });
 
   const movesFrom = (position: Position, key: string, played: number) => {
-    const moves = work.moves.get(key) ?? legalMoves(position);
-    work.moves.set(key, moves);
+    let found = work.moves.get(key);
+    if (!found) {
+      const moves = legalMoves(position);
+      found = { moves, inkKeys: moves.map(inkKey) };
+      work.moves.set(key, found);
+    }
     const required = known[played];
-    return required === undefined ? moves : moves.filter(({ san }) => san === required);
+    if (required === undefined) return found;
+    const moves = found.moves.filter(({ san }) => san === required);
+    return { moves, inkKeys: moves.map(inkKey) };
   };
   const addMoves = (from: Node, missing: LegalMove | null) => {
-    const moves = missing
+    const { moves, inkKeys } = missing
       ? movesFrom(missing.next, positionKey(missing.next), from.known + 1)
       : movesFrom(from.position, from.key, from.known);
-    for (const move of moves) {
+    for (let at = 0; at < moves.length; at++) {
+      const move = moves[at] as LegalMove;
       let score = missing ? -PRICE.missingMove : 0;
       let matchesInk = !written;
-      inkScores(move).forEach((ink, index) => {
+      const scores = inkScores(move, inkKeys[at] as number);
+      for (let index = 0; index < scores.length; index++) {
+        const ink = scores[index] as number;
         const unrelated = step[index]?.reading.unrelated ?? 0;
         // Each writer may have slipped, whatever the other did.
         score += Math.max(ink, unrelated - PRICE.wrongMove);
         if (ink >= unrelated) matchesInk = true;
-      });
+      }
       // Two slips at once are too unlikely to be worth following.
       if (missing && !matchesInk) continue;
-      edges.push({ from, missing, move, matchesInk, score });
+      add(from, missing, move, matchesInk, score);
     }
   };
 
   layer.forEach((from, rank) => {
     const previous = from.bestEdge?.move;
-    const repeated = previous ? inkScores(previous) : [];
+    const repeated = previous ? inkScores(previous, inkKey(previous)) : [];
     const score = written
       ? noMove.reduce(
           (sum, own, index) => sum + Math.max(own, (repeated[index] ?? -Infinity) - PRICE.repeatedMove),
           0,
         )
       : -PRICE.emptyCell;
-    edges.push({ from, missing: null, move: null, matchesInk: true, score });
+    add(from, null, null, true, score);
     addMoves(from, null);
     if (rank < gapParents && written) {
-      for (const missing of movesFrom(from.position, from.key, from.known)) addMoves(from, missing);
+      for (const missing of movesFrom(from.position, from.key, from.known).moves) addMoves(from, missing);
     }
   });
-  return edges;
+  return ways;
 }
 
 function castlingAfter(steps: readonly Step[]): Map<Step, readonly Castling[]> {
@@ -626,121 +700,111 @@ function castlingAfter(steps: readonly Step[]): Map<Step, readonly Castling[]> {
 const positionAfter = ({ from, missing, move }: Edge) => move?.next ?? missing?.next ?? from.position;
 
 /** Keeps the best games, one for each position. The scores stay as they are. */
-function merge(
-  edges: readonly Edge[],
-  known: readonly string[],
-  beam: number,
-  later: readonly Castling[] = [],
-): Node[] {
-  const reach = (edge: Edge) => edge.from.best + edge.score;
-  // Later castling says that the king has not moved, whatever an earlier cell seems to say.
-  // Waiting until the castling itself would be too late: by then, the games in which it is
-  // still possible may all have been dropped.
-  const rank = (edge: Edge) => {
-    let value = reach(edge);
-    if (later.length === 0) return value;
-    const { castling } = positionAfter(edge);
-    for (const { right, cost } of later) if (!castling.includes(right)) value -= cost;
-    return value;
-  };
-  const ranks = Float64Array.from(edges, rank);
+function merge(ways: Ways, known: readonly string[], beam: number): Node[] {
   let limit = -Infinity;
-  for (const own of ranks) limit = Math.max(limit, own - HOPELESS);
-  // Most moves do not look like the ink at all, and need not be sorted.
-  const hopeful: number[] = [];
-  ranks.forEach((own, index) => own >= limit && hopeful.push(index));
-  hopeful.sort((a, b) => (ranks[b] ?? 0) - (ranks[a] ?? 0));
-
   const nodes = new Map<string, Node>();
-  for (const index of hopeful) {
-    if ((ranks[index] ?? 0) < limit) break;
-    const edge = edges[index] as Edge;
+  for (const index of ways.likeliestFirst()) {
+    const rank = ways.rank[index] ?? 0;
+    if (rank < limit) break;
+    const edge = ways.edge(index);
     const { from, missing, move } = edge;
     const position = positionAfter(edge);
     const played = Math.min(known.length, from.known + (missing ? 1 : 0) + (move ? 1 : 0));
     const own = positionKey(position);
-    const key = `${played} ${own}`;
+    const key = played === known.length ? own : `\0${played} ${own}`;
     const node = nodes.get(key);
     // Edges arrive best first, so the first one to reach a position is its best.
     if (node) node.edges.push(edge);
     else if (nodes.size < beam) {
-      nodes.set(key, { position, key: own, known: played, best: reach(edge), bestEdge: edge, edges: [edge] });
+      nodes.set(key, { position, key: own, known: played, best: from.best + edge.score, bestEdge: edge, edges: [edge] });
       // With no room for more positions, only other ways to these matter, and unlikely ones do not.
-      if (nodes.size === beam) limit = Math.max(limit, (ranks[index] ?? 0) - GIVEN_UP);
+      if (nodes.size === beam) limit = rank - GIVEN_UP;
     }
   }
   return [...nodes.values()];
 }
 
-/** Follows the best game back from the end, comparing each move with its rivals. */
+/**
+ * Goes through the best game, comparing each move with its rivals.
+ *
+ * Even a wide search can drop the right game too early. When a rival turns out to lead to a
+ * better one, the search runs again from there, and what comes later need not be compared. The
+ * moves before it keep their doubts.
+ */
 function describe(
   layers: readonly Node[][],
   known: readonly string[],
   steps: readonly Step[],
   work: Shared,
+  searchAgain: (known: string[]) => Found,
 ): Found {
   const best = layers.at(-1)?.[0];
   if (!best) return { moves: [], unused: [], score: 0 };
+  const path: Edge[] = [];
+  /** The positions of the best game after each step. */
+  const bestGame: string[] = [];
+  for (let node = best; node.bestEdge; node = node.bestEdge.from) {
+    path.unshift(node.bestEdge);
+    bestGame.unshift(node.key);
+  }
 
   const moves: FoundMove[] = [];
   const unused: number[] = [];
-  let edge = best.bestEdge;
-  /** The positions of the best game after each later step, last one first. */
-  const bestGame: string[] = [];
-  let after = best;
-  for (let index = layers.length - 1; edge; index--) {
-    const { from, missing, move, matchesInk } = edge;
+  /** Only the first move with a better rival is tried. If that rival is "no move here", none is. */
+  let isDecided = false;
+  const add = (move: FoundMove) =>
+    moves.push(moves.length < known.length ? { ...move, probability: 1, alternatives: [] } : move);
+
+  for (const [index, { from, missing, move, matchesInk }] of path.entries()) {
     const ways = waysFrom(from, index, layers);
-    if (move) {
-      const rivals = ways.filter((way) => way.edge.missing?.san === missing?.san);
-      const nearby = share(rivals, (way) => way.move?.san);
-      const isKnown = from.known < known.length;
-      const { options, better } = isKnown
+    if (missing) {
+      const options = share(ways, (way) => (way.missing ?? way.move)?.san);
+      add({ ...pick(options, missing.san), step: null, matchesInk: false });
+    }
+    if (!move) {
+      unused.push(index);
+      continue;
+    }
+    const step = steps[index] ?? [];
+    const nearby = share(
+      ways.filter((way) => way.edge.missing?.san === missing?.san),
+      (way) => way.move?.san,
+    );
+    const { options, better } =
+      from.known < known.length
         ? { options: nearby, better: null }
         : settle(
             nearby,
-            (san) => {
-              const step = steps[index] ?? [];
-              const edges = extend([from], step, known, work, 1);
-              return merge(
-                edges.filter((way) => way.move?.san === san && way.missing?.san === missing?.san),
-                known,
-                RIVAL_BEAM,
-                work.castling.get(step),
-              );
-            },
+            (san) => merge(extend([from], step, known, work, 1, { san, missing: missing?.san }), known, RIVAL_BEAM),
             steps.slice(index + 1),
             move.san,
-            bestGame.toReversed(),
+            bestGame.slice(index + 1),
             known,
             work,
           );
-      const lookalikes = missing ? [] : lookingLike(from, steps[index] ?? [], work);
-      moves.push({ ...pick(options, move.san), step: index, matchesInk, better, lookalikes });
-    } else unused.push(index);
-    if (missing) {
-      const options = share(ways, (way) => (way.missing ?? way.move)?.san);
-      moves.push({ ...pick(options, missing.san), step: null, matchesInk: false, better: null });
+    const isFirst = better !== null && !isDecided;
+    if (isFirst) isDecided = true;
+    if (isFirst && better !== '') {
+      const ply = moves.length;
+      const again = searchAgain([...moves.map(({ san }) => san), better]);
+      if (again.score > best.best) {
+        const continued = continueFrom(moves, ply, again.moves);
+        return {
+          ...again,
+          moves: continued.map((next, at) => (at === ply ? { ...next, ...pick(options, better) } : next)),
+        };
+      }
     }
-    bestGame.push(after.key);
-    after = from;
-    edge = from.bestEdge;
+    const lookalikes = missing ? [] : lookingLike(from, step, work);
+    add({ ...pick(options, move.san), step: index, matchesInk, lookalikes });
   }
-
-  moves.reverse();
-  return {
-    moves: moves.map((move, ply) =>
-      ply < known.length ? { ...move, probability: 1, alternatives: [] } : move,
-    ),
-    unused: unused.reverse(),
-    score: best.best,
-  };
+  return { moves, unused, score: best.best };
 }
 
 function lookingLike({ key }: Node, step: Step, work: Shared): string[] {
   const scores = work.ink.get(step);
   if (step.length === 0 || !scores) return [];
-  return (work.moves.get(key) ?? [])
+  return (work.moves.get(key)?.moves ?? [])
     .map((move) => ({ san: move.san, ink: (scores.get(inkKey(move)) ?? []).reduce((sum, own) => sum + own, 0) }))
     .sort((a, b) => b.ink - a.ink)
     .slice(0, MAX_LOOKALIKES)

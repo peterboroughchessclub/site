@@ -41,6 +41,7 @@ describe('legalMoves', () => {
         const { from, to, captured } = chess.move(chosen.san);
         expect([chosen.from, chosen.to]).toEqual([from, to]);
         expect(chosen.captured?.toLowerCase()).toBe(captured);
+        expect(chosen.castling).toBe(chosen.next.castling);
         position = chosen.next;
         checked += 1;
       }

@@ -305,6 +305,18 @@ Players can be out of step, because one forgot a move. So each sheet is first re
 worker stays for all questions about one reading (`open-search.ts`), because the second look asks many. A busy worker cannot
 hear "stop", but it can be ended from outside.
 
+**Where the time goes.** On a desktop computer, a sheet of 72 moves takes about 14 seconds: 2 to find the grid, 2 to read the
+handwriting, 4 to find the game and 7 for the second look. OpenCV, the model and Stockfish are WebAssembly already, and Stockfish is
+less than a fifth of the second look. The rest is the search, in TypeScript. It took 24 seconds before these changes, with the same results:
+
+- Choosing the notation only compares two scores, and no longer looks into every doubt (`quickScore`).
+- A search has a million candidates and keeps some 9,000. They are sorted only as far as needed (`likeliestFirst`).
+- The board after a move is made only when the move is followed (`FoundMove.next`).
+- Doubts are looked into from the first move on, since going back makes the later ones irrelevant.
+
+*Not done:* the search in WebAssembly would mean a second language to maintain, for a gain nobody has measured. More threads for
+the model need headers that GitHub Pages cannot send, and reading is a small part anyway.
+
 ## Two ways to use a camera
 
 "Take photo" opens the phone's own camera app (`<input capture>`), which has focus, flash and full resolution.
