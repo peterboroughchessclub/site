@@ -17,7 +17,7 @@
 import { legalMoves, positionKey, type LegalMove, type Position } from '../chess/position';
 import { candidateFor, NOTATIONS, type Notation } from '../recognition/notation';
 import { scoreCandidate, type CellReading } from '../recognition/reading';
-import { pairCells, pairInOrder, type CellPair } from './pair-cells';
+import { pairCells, pairInOrder } from './pair-cells';
 
 export interface Entry {
   readonly reading: CellReading;
@@ -46,6 +46,8 @@ export interface ReconstructedMove {
   readonly alternatives: readonly Option[];
   /** False if the ink looks like something else, so the writer may have made a mistake. */
   readonly matchesInk: boolean;
+  /** The legal moves that look most like the ink, whatever the rest of the game says of them. */
+  readonly lookalikes?: readonly string[];
 }
 
 export interface SheetCell {
@@ -105,6 +107,8 @@ const BLANK = -0.5;
 const LONG_GAP = 6;
 const DEFAULT_BEAM = 120;
 const QUICK_BEAM = 20;
+/** How many cells after a move show whether it was the right one: eight moves by each side. */
+const NEXT_CELLS = 16;
 /** Missing moves are only looked for behind the best game in this many: each try is costly. */
 const GAP_SHARE = 20;
 /** Games this much less likely than the best one are dropped at once. */
@@ -115,7 +119,10 @@ const HOPELESS = 22;
  * because the rest had to be dropped to make room.
  */
 const LOOK_AHEAD = 6;
+/** How many positions to remember, as a limit to the memory used. */
+const MOST_POSITIONS = 60_000;
 const MAX_ALTERNATIVES = 4;
+const MAX_LOOKALIKES = 12;
 /** A move less sure than this is compared with its rivals over the whole rest of the game. */
 const UNSETTLED = 0.9;
 /** Rivals less likely than this are not worth that. */
@@ -170,7 +177,7 @@ interface Shared {
   /** By position. */
   readonly moves: Map<string, readonly LegalMove[]>;
   /** By step and move: how well the move explains each cell. */
-  readonly ink: Map<Step, Map<string, readonly number[]>>;
+  readonly ink: Map<Step, Map<number, readonly number[]>>;
   /** By step: the castling that seems to come after it. */
   readonly castling: Map<Step, readonly Castling[]>;
 }
@@ -198,40 +205,113 @@ interface Edge {
   readonly score: number;
 }
 
+/** The game that most likely goes on from some first moves, as far as the next cells tell. */
+export interface Beginning {
+  /** How well it fits, as a log-likelihood. */
+  readonly score: number;
+  readonly moves: readonly string[];
+}
+
 /** @param sheets one sheet, or both players' sheets of the same game */
 export function reconstruct(
   start: Position,
   sheets: readonly WrittenSheet[],
   options: SearchOptions = {},
 ): Reconstruction {
-  const columns = sheets.map(sourcesOf);
-  const [first, second] = columns;
-  if (!first || !second) {
-    const cells = (first ?? []).map((_, cell) => [cell]);
-    return { ...toCells(search(start, stepsOf(cells, columns), options), cells, columns), conflict: 0 };
+  return new GameSearch(start, sheets).reconstruct(options);
+}
+
+/**
+ * Several searches for the same game. They meet the same positions again and again, so what was
+ * worked out about those is kept.
+ */
+export class GameSearch {
+  private readonly start: Position;
+  private readonly columns: readonly (Source | null)[][];
+  private readonly moves: Shared['moves'] = new Map();
+  private readonly ink: Shared['ink'] = new Map();
+  private readonly steps = new Map<string, Step>();
+  private pairs: CellsOfStep[] | null = null;
+
+  constructor(start: Position, sheets: readonly WrittenSheet[]) {
+    this.start = start;
+    this.columns = sheets.map(sourcesOf);
   }
 
-  const quick = { known: options.known ?? [], beam: QUICK_BEAM };
-  // What each sheet seems to say by itself shows best which cells belong together.
-  const alone = columns.map((column) =>
-    search(start, column.map((source) => (source ? [source] : [])), quick),
-  );
-  const [one = [], two = []] = alone.map(({ moves }, sheet) => {
-    const sans = new Map(moves.map(({ step, san }) => [step, san]));
-    return (columns[sheet] ?? []).map((_, cell) => sans.get(cell) ?? null);
-  });
-  const quickScore = (pairs: CellPair[]) => search(start, stepsOf(pairs, columns), quick).score;
-  const inOrder = pairInOrder(first.length, second.length);
-  const lined = pairCells(one, two);
-  const pairs = quickScore(lined) > quickScore(inOrder) ? lined : inOrder;
+  /** See the function of this name. */
+  reconstruct(options: SearchOptions = {}): Reconstruction {
+    const { pairs, separate } = this.pairUp(options.known ?? []);
+    this.pairs = pairs;
+    const found = this.search(pairs, options);
+    const shared = Math.max(1, Math.min(...this.columns.map(({ length }) => length)));
+    return {
+      ...toCells(found, pairs, this.columns),
+      conflict: separate === null ? 0 : Math.max(0, separate - found.score) / shared,
+    };
+  }
 
-  const found = search(start, stepsOf(pairs, columns), options);
-  const separate = alone.reduce((sum, { score }) => sum + score, 0);
-  const shared = Math.max(1, Math.min(first.length, second.length));
-  return {
-    ...toCells(found, pairs, columns),
-    conflict: Math.max(0, separate - found.score) / shared,
-  };
+  /**
+   * Tries several beginnings against the cells just after them. This is a quick comparison of
+   * moves for one place, and says nothing about the rest of the game.
+   */
+  scoreBeginnings(beginnings: readonly (readonly string[])[]): Beginning[] {
+    const pairs = this.pairs ?? this.pairUp((beginnings[0] ?? []).slice(0, -1)).pairs;
+    const steps = this.stepsOf(pairs);
+    const work = this.shared(steps);
+    return beginnings.map((known) => {
+      let layer = [nodeAt(this.start)];
+      for (const step of steps.slice(0, known.length + NEXT_CELLS)) {
+        layer = merge(extend(layer, step, known, work, 1), known, QUICK_BEAM, work.castling.get(step));
+      }
+      const moves: string[] = [];
+      for (let edge = layer[0]?.bestEdge; edge; edge = edge.from.bestEdge) {
+        if (edge.move) moves.unshift(edge.move.san);
+        if (edge.missing) moves.unshift(edge.missing.san);
+      }
+      return { score: layer[0]?.best ?? -Infinity, moves };
+    });
+  }
+
+  /** Which cells of two sheets belong together. One sheet has nothing to pair. */
+  private pairUp(known: readonly string[]): { pairs: CellsOfStep[]; separate: number | null } {
+    const [first, second] = this.columns;
+    if (!first || !second) return { pairs: (first ?? []).map((_, cell) => [cell]), separate: null };
+
+    const quick = { known, beam: QUICK_BEAM };
+    // What each sheet seems to say by itself shows best which cells belong together.
+    const alone = [first, second].map((column, sheet) =>
+      this.search(column.map((_, cell) => (sheet === 0 ? [cell, null] : [null, cell])), quick),
+    );
+    const [one = [], two = []] = alone.map(({ moves }, sheet) => {
+      const sans = new Map(moves.map(({ step, san }) => [step, san]));
+      return (this.columns[sheet] ?? []).map((_, cell) => sans.get(cell) ?? null);
+    });
+    const inOrder = pairInOrder(first.length, second.length);
+    const lined = pairCells(one, two);
+    const pairs = this.search(lined, quick).score > this.search(inOrder, quick).score ? lined : inOrder;
+    return { pairs, separate: alone.reduce((sum, { score }) => sum + score, 0) };
+  }
+
+  private search(cells: readonly CellsOfStep[], options: SearchOptions): Found {
+    const steps = this.stepsOf(cells);
+    return search(this.start, steps, this.shared(steps), options);
+  }
+
+  private stepsOf(cells: readonly CellsOfStep[]): Step[] {
+    return cells.map((own) => {
+      const key = own.join();
+      const step =
+        this.steps.get(key) ??
+        own.flatMap((cell, sheet) => (cell === null ? [] : (this.columns[sheet]?.[cell] ?? [])));
+      this.steps.set(key, step);
+      return step;
+    });
+  }
+
+  private shared(steps: readonly Step[]): Shared {
+    if (this.moves.size > MOST_POSITIONS) this.moves.clear();
+    return { moves: this.moves, ink: this.ink, castling: castlingAfter(steps) };
+  }
 }
 
 /** The notation in which the whole sheet makes the most sense, from a quick, narrow search. */
@@ -286,12 +366,6 @@ function castlingIn({ reading }: Entry, cell: number): Castling | null {
 
 type CellsOfStep = readonly (number | null)[];
 
-function stepsOf(cells: readonly CellsOfStep[], columns: readonly (Source | null)[][]): Step[] {
-  return cells.map((own) =>
-    own.flatMap((cell, sheet) => (cell === null ? [] : (columns[sheet]?.[cell] ?? []))),
-  );
-}
-
 /** Translates the steps of the search back into the cells of each sheet. */
 function toCells(
   { moves, unused, score }: Found,
@@ -299,11 +373,12 @@ function toCells(
   columns: readonly (Source | null)[][],
 ): Omit<Reconstruction, 'conflict'> {
   return {
-    moves: moves.map(({ step, san, probability, alternatives, matchesInk }) => ({
+    moves: moves.map(({ step, san, probability, alternatives, matchesInk, lookalikes = [] }) => ({
       san,
       probability,
       alternatives,
       matchesInk,
+      lookalikes,
       cells: (step === null ? undefined : cells[step]) ?? columns.map(() => null),
     })),
     unused: unused.flatMap((step) =>
@@ -318,18 +393,27 @@ function toCells(
 function search(
   start: Position,
   steps: readonly Step[],
+  work: Shared,
   { known = [], beam = DEFAULT_BEAM, onProgress }: SearchOptions,
 ): Found {
-  const work: Shared = { moves: new Map(), ink: new Map(), castling: castlingAfter(steps) };
-  let layer: Node[] = [{ position: start, key: positionKey(start), known: 0, best: 0, bestEdge: null, edges: [] }];
+  let layer: Node[] = [nodeAt(start)];
   const layers = steps.map((step, index) => {
     layer = merge(extend(layer, step, known, work, beam / GAP_SHARE), known, beam, work.castling.get(step));
     onProgress?.(index + 1, steps.length);
     return layer;
   });
   const found = describe(layers, known, steps, work);
-  return goBack(found, (sans) => search(start, steps, { known: sans, beam })) ?? found;
+  return goBack(found, (sans) => search(start, steps, work, { known: sans, beam })) ?? found;
 }
+
+const nodeAt = (start: Position): Node => ({
+  position: start,
+  key: positionKey(start),
+  known: 0,
+  best: 0,
+  bestEdge: null,
+  edges: [],
+});
 
 /**
  * Even a wide search can drop the right game too early. When a rival turns out to lead to a
@@ -432,6 +516,17 @@ function settle(
   return { options: shares, better: likeliest === chosen ? null : likeliest };
 }
 
+/** One number for everything about a move that its spellings depend on. It is asked for very often. */
+function inkKey({ side, from, to, piece, captured, promotion, enPassant, castles, check, mate }: LegalMove): number {
+  let key = 0;
+  for (const square of [from, to]) key = key * 64 + (square.charCodeAt(0) - 97) * 8 + square.charCodeAt(1) - 49;
+  for (const letter of [piece, captured, promotion]) key = key * 7 + (letter ? PIECES.indexOf(letter) + 1 : 0);
+  key = key * 3 + (mate ? 2 : check ? 1 : 0);
+  key = key * 3 + (castles === 'long' ? 2 : castles ? 1 : 0);
+  return key * 4 + (enPassant ? 2 : 0) + (side === 'white' ? 1 : 0);
+}
+const PIECES = 'PNBRQK';
+
 /** Everything that could have happened at one step. */
 function extend(
   layer: readonly Node[],
@@ -444,10 +539,10 @@ function extend(
   const written = step.length > 0;
 
   // The same moves come up in most of the games, so each is scored only once per step.
-  const scores = work.ink.get(step) ?? new Map<string, readonly number[]>();
+  const scores = work.ink.get(step) ?? new Map<number, readonly number[]>();
   work.ink.set(step, scores);
   const inkScores = (move: LegalMove) => {
-    const key = `${move.side}${move.from}${move.san}${move.captured ?? ''}`;
+    const key = inkKey(move);
     let found = scores.get(key);
     if (!found) {
       found = step.map(({ reading, notation }) =>
@@ -532,7 +627,7 @@ const positionAfter = ({ from, missing, move }: Edge) => move?.next ?? missing?.
 
 /** Keeps the best games, one for each position. The scores stay as they are. */
 function merge(
-  edges: Edge[],
+  edges: readonly Edge[],
   known: readonly string[],
   beam: number,
   later: readonly Castling[] = [],
@@ -548,14 +643,18 @@ function merge(
     for (const { right, cost } of later) if (!castling.includes(right)) value -= cost;
     return value;
   };
-  edges.sort((a, b) => rank(b) - rank(a));
-  const first = edges[0];
-  if (!first) return [];
-  const limit = rank(first) - HOPELESS;
+  const ranks = Float64Array.from(edges, rank);
+  let limit = -Infinity;
+  for (const own of ranks) limit = Math.max(limit, own - HOPELESS);
+  // Most moves do not look like the ink at all, and need not be sorted.
+  const hopeful: number[] = [];
+  ranks.forEach((own, index) => own >= limit && hopeful.push(index));
+  hopeful.sort((a, b) => (ranks[b] ?? 0) - (ranks[a] ?? 0));
 
   const nodes = new Map<string, Node>();
-  for (const edge of edges) {
-    if (rank(edge) < limit) break;
+  for (const index of hopeful) {
+    if ((ranks[index] ?? 0) < limit) break;
+    const edge = edges[index] as Edge;
     const { from, missing, move } = edge;
     const position = positionAfter(edge);
     const played = Math.min(known.length, from.known + (missing ? 1 : 0) + (move ? 1 : 0));
@@ -566,6 +665,8 @@ function merge(
     if (node) node.edges.push(edge);
     else if (nodes.size < beam) {
       nodes.set(key, { position, key: own, known: played, best: reach(edge), bestEdge: edge, edges: [edge] });
+      // With no room for more positions, only other ways to these matter, and unlikely ones do not.
+      if (nodes.size === beam) limit = Math.max(limit, (ranks[index] ?? 0) - GIVEN_UP);
     }
   }
   return [...nodes.values()];
@@ -614,7 +715,8 @@ function describe(
             known,
             work,
           );
-      moves.push({ ...pick(options, move.san), step: index, matchesInk, better });
+      const lookalikes = missing ? [] : lookingLike(from, steps[index] ?? [], work);
+      moves.push({ ...pick(options, move.san), step: index, matchesInk, better, lookalikes });
     } else unused.push(index);
     if (missing) {
       const options = share(ways, (way) => (way.missing ?? way.move)?.san);
@@ -633,6 +735,16 @@ function describe(
     unused: unused.reverse(),
     score: best.best,
   };
+}
+
+function lookingLike({ key }: Node, step: Step, work: Shared): string[] {
+  const scores = work.ink.get(step);
+  if (step.length === 0 || !scores) return [];
+  return (work.moves.get(key) ?? [])
+    .map((move) => ({ san: move.san, ink: (scores.get(inkKey(move)) ?? []).reduce((sum, own) => sum + own, 0) }))
+    .sort((a, b) => b.ink - a.ink)
+    .slice(0, MAX_LOOKALIKES)
+    .map(({ san }) => san);
 }
 
 interface Way {

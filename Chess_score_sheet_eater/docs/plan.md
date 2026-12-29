@@ -369,6 +369,20 @@ The app moved to the folder `Chess_score_sheet_eater` in the website's repositor
 tests and dependencies. Each screen also gets a page of its own in the build (`offline/screens.ts`), because
 GitHub Pages would answer "not found" to someone who opens `/board` directly.
 
+### Afterwards: equal blocks, a second look, and checking without buttons
+The first sheet that came in through the upload service showed what was missing: the grid was not found, and a pawn capture on g3
+was read as another move.
+
+- **The rules were there, only too faint.** Rows of fine dots now count, and the blocks agree on their columns and rows. The dotted
+  form is found with 29, 29 and 22 rows on both photos of it.
+- **A second look at odd moves.** Right at once, before any correction: about 455 of 528 moves, from 380.
+  Corrections on the seven test sheets: 21, from 24. On 18 held-out sheets: 27, from 25, and 4 for
+  the nine pairs, from 5. The engine's answers differ a little from run to run, so two more or fewer say nothing. The safe claim is that
+  more moves are right at once on difficult sheets, not that fewer have to be corrected.
+- **Checking starts by itself** with the first move in doubt, and the board follows after the last.
+- **The board seemed empty** because hidden words of later rows made the page longer than what is on it.
+- People leave out more than expected: `g3(h)` or `e5` for a pawn capture, and once a whole move.
+
 ### Not built
 - Marking blunders and critical moments across a whole game, and side variations. Stockfish analyses one
   position at a time.

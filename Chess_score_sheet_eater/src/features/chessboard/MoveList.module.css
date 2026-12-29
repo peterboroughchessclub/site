@@ -1,4 +1,6 @@
 .scroller {
+  /* Holds the hidden words inside it. Otherwise those of later moves make the whole page longer. */
+  position: relative;
   overflow-y: auto;
   min-height: 8rem;
   background: var(--surface);

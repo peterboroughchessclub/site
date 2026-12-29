@@ -13,13 +13,16 @@ import { textReading } from '../../src/core/recognition/text-score';
 import { reconstruct } from '../../src/core/reconstruction/reconstruct';
 import { MovesSection } from '../../src/features/scan/MovesSection';
 import { readCells } from '../../src/services/recognition/read-cells';
-import { findGame } from '../../src/services/reconstruction/find-game';
+import type { FoundGame, ReadSheet } from '../../src/services/reconstruction/messages';
+import { openSearch } from '../../src/services/reconstruction/open-search';
 import type { MoveCell } from '../../src/services/scoresheet/pipeline';
 import { memoryStore, type Decisions } from '../../src/services/storage';
 
 // Workers and the model do not exist here. The search itself is the real one.
 vi.mock('../../src/services/recognition/read-cells');
-vi.mock('../../src/services/reconstruction/find-game');
+vi.mock('../../src/services/reconstruction/open-search');
+/** Stands in for the search: these sheets, with these moves known. */
+const findGame = vi.fn<(request: { sheets: readonly ReadSheet[]; known: readonly string[] }) => Promise<FoundGame>>();
 vi.mock('../../src/services/position-judge', () => ({
   PositionJudge: class {
     whiteShare = () => Promise.resolve(0.5);
@@ -50,7 +53,7 @@ const OTHER = ['e4', 'c5', 'Bc4', 'e6', 'Qh5', 'a6', 'Qxf7'];
 const KING = ['e4', 'e5', 'Nf3', 'Nc6', 'Ke2', 'a6', 'Qe1'];
 
 const onFound = vi.fn();
-const lastRequest = () => vi.mocked(findGame).mock.lastCall?.[0];
+const lastRequest = () => findGame.mock.lastCall?.[0];
 
 /** Keeps the decisions, as the scan screen does. */
 function Moves({ sheets, start }: { sheets: MoveCell[][]; start: Decisions }) {
@@ -60,6 +63,7 @@ function Moves({ sheets, start }: { sheets: MoveCell[][]; start: Decisions }) {
       sheets={sheets}
       shown={0}
       ready
+      startChecking={false}
       decisions={decisions}
       onDecide={setDecisions}
       below={() => null}
@@ -85,7 +89,12 @@ describe('reading a game from its cells', () => {
   beforeEach(() => {
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
     vi.mocked(readCells).mockResolvedValue(scoresOf);
-    vi.mocked(findGame).mockImplementation(({ sheets, known }) => {
+    vi.mocked(openSearch).mockImplementation((sheets) => ({
+      find: (known) => findGame({ sheets, known }),
+      score: (beginnings) => Promise.resolve(beginnings.map((moves) => ({ score: 0, moves }))),
+      close: () => undefined,
+    }));
+    findGame.mockImplementation(({ sheets, known }) => {
       const written = sheets.map(({ cells, notation }) => ({
         entries: cells.map(({ scores, written, castles }) => ({
           reading: castles

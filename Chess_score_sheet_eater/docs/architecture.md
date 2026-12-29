@@ -141,11 +141,24 @@ keeps the one whose lines are actually there. The user can also choose a form.
 
 Other forms are **worked out from the photo** (`find-form.ts`). All of them have a tall stack of evenly spaced rules, with
 vertical ones between White and Black. The widest columns hold the moves. The printed numbers tell where the first move is. Where
-writing hides the rules of a block, they are followed from the block beside it. On 214 photos of a form it was not made for, it
-found every block and row on 208. A known form is preferred if it explains the lines about as well.
+writing hides the rules of a block, they are followed from the block beside it. A known form is preferred if it explains the lines
+about as well.
 
-*Known gap:* every form must have a rule between White and Black, and moves numbered down each block. Rows only
-marked by dots, or by nothing, have to be set by hand. The scanner looks where numbers are, but does not read them.
+**Blocks side by side are printed alike**, and that settles what one of them leaves open:
+
+- Strokes of writing in many rows pass for a vertical rule. A block that differs from the others takes their columns.
+- The rule between White and Black runs beside moves only, so it shows where the rows begin and end. At the bottom, printed words
+  can pass for it, so all blocks that show it clearly must agree. Only the last block can have fewer rows.
+- By hand there is one number of rows for all blocks. A block that is clearly shorter gets fewer.
+
+Rules of fine dots are hardly darker than the paper. If the usual way finds little, the pipeline blurs along the rules, which brings
+them out (`lookCloser`). On 211 photos of a form it was not made for, it found every block and row on 207.
+
+*Tried without success:* accepting only rules at equal distances, to keep out print below the table. On curled paper real rows
+differ by 20%, as much as that print does.
+
+*Known gap:* every form must have a rule between White and Black, and moves numbered down each block. Rows that
+are not marked at all have to be set by hand. The scanner looks where numbers are, but does not read them.
 
 ### 12. Save by itself, and only what cannot be worked out again
 There is no Save button. `SessionProvider` stores the game whenever it changes. A famous game that you only
@@ -260,6 +273,15 @@ choosing which to keep (`castlingAfter` and `merge`). Their scores do not change
 the castling cell was misread. If the app does not see the castling itself, "It says O-O" settles the cell, and also
 takes back a confirmed move that would make it impossible.
 
+**A second look at odd moves.** A beam search can drop the right game early, and then nothing in the result shows it. But a wrong
+move often gives something away on the board. So `look-again.ts` goes through the game with Stockfish, and stops at moves that
+are in doubt or lose much. There it compares what else the ink could say, by how well the next 16 cells fit, minus what the
+blunders in them cost. A rival that does better must also do better over the whole sheet. **People blunder**, so this is one voice
+among several: a clearly written blunder stays. A heavier weight for the engine made the results worse.
+
+Stockfish looks at 5,000 positions at most, about 4 ms. That finds the same blunders as a look three times as long. The whole check
+ends after 30 seconds, or 8 after a correction, and keeps what it has.
+
 **The engine weighs what is left.** If a choice is still open, Stockfish looks briefly at the position after
 each option (`weigh-moves.ts`). Throwing away a won game makes a move 20 times less likely, but never
 impossible: people blunder. It has no say about moves that are clear, confirmed, or settled by the rest of the
@@ -279,8 +301,9 @@ multiplied, but each writer may have slipped, whatever the other did. The two ma
 Players can be out of step, because one forgot a move. So each sheet is first read quickly by itself, and
 `pair-cells.ts` lines the two results up like two versions of a text.
 
-**Threads.** The model runs in `read.worker.ts` and the search in `reconstruct.worker.ts`. Each search gets
-a new worker, because a busy worker cannot hear "stop", but it can be ended from outside.
+**Threads.** The model runs in `read.worker.ts` and the search in `reconstruct.worker.ts`. The search
+worker stays for all questions about one reading (`open-search.ts`), because the second look asks many. A busy worker cannot
+hear "stop", but it can be ended from outside.
 
 ## Two ways to use a camera
 
@@ -297,10 +320,10 @@ On a computer that would only open a file chooser, so there `CameraDialog` shows
 
 ## From photo to board without a button
 
-A new photo is read, searched and put on the board by itself, with uncertain moves marked there. "Check them"
-leads back to the handwriting. Six rules keep this from getting in the way:
+A new photo is read and searched by itself. If moves are in doubt, the first of them opens beside its handwriting, then the next, and
+after the last one the board follows. Without doubts the board comes at once. Six rules keep this from getting in the way:
 
-- **Only a new photo takes you to the board.** While you correct moves or adjust the grid, the board is
+- **Only news takes you to the board:** a new photo, or the last check. While you adjust the grid or send the sheet, the board is
   updated, but you stay where you are.
 - **Nothing is delivered that is probably wrong as a whole**: no grid found, or two sheets of different games.
 - **A reopened scan does not overwrite the board**, where you may have changed the game since

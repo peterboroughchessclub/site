@@ -57,7 +57,7 @@ export function VerifiedSheet(props: VerifiedSheetProps) {
         {found && doubts > 0
           ? `${doubts} ${doubts === 1 ? 'move still needs' : 'moves still need'} a check. You can send the sheet once you have checked everything, or as it is if the app got it wrong.`
           : 'A checked sheet shows the app how people really write, and one that went wrong shows what it has to learn.'}{' '}
-        Names are left out.
+        Only the moves are needed, without names.
       </p>
       {sent && <Sent sent={sent} onDeleted={() => setSent(undefined)} />}
       {!open && !sent && (

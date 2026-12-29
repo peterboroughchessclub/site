@@ -7,6 +7,7 @@ import {
   MOST_ROWS,
   moveRange,
   movesOnly,
+  rowsOfBlocks,
   type BlockForm,
   type Form,
   type FormChoice,
@@ -38,7 +39,7 @@ interface OwnBlock {
 const ANY = 'any';
 const ROWS = Array.from({ length: MOST_ROWS - 4 }, (_, index) => index + 5);
 
-/** The photo with the grid on top. Blocks can be moved, added and removed, and have any number of rows. */
+/** The photo with the grid on top. Blocks can be moved, added and removed. They share one number of rows. */
 export function GridOverlay({ photo, form, blocks, startAdjusting, onStart, onAdjust, onFind }: GridOverlayProps) {
   const frame = useRef<HTMLDivElement>(null);
   const [adjusting, setAdjusting] = useState(startAdjusting);
@@ -54,6 +55,13 @@ export function GridOverlay({ photo, form, blocks, startAdjusting, onStart, onAd
     return { form: movesOnly(full), corners: cornersOfMoves(full, block) };
   });
   const current = own[selected];
+  const rows = Math.max(...own.map((block) => block.form.rows));
+
+  /** Blocks are printed alike, so they have the same rows, except that a short one has fewer. */
+  function withRows(next: readonly OwnBlock[], count: number) {
+    const each = rowsOfBlocks(next.map((block) => block.corners), count);
+    return next.map((block, index) => ({ ...block, form: { ...block.form, rows: each[index] ?? count } }));
+  }
 
   function change(next: readonly OwnBlock[]) {
     onAdjust(
@@ -66,7 +74,7 @@ export function GridOverlay({ photo, form, blocks, startAdjusting, onStart, onAd
     const last = own.at(-1);
     if (!last) return;
     setSelected(own.length);
-    change([...own, { form: last.form, corners: besideOf(last.corners) }]);
+    change(withRows([...own, { form: last.form, corners: besideOf(last.corners) }], rows));
   }
 
   return (
@@ -96,7 +104,7 @@ export function GridOverlay({ photo, form, blocks, startAdjusting, onStart, onAd
         <div className={styles.adjust}>
           <p className={styles.hint}>
             Choose a block, then drag its corners around the moves only, from the first row to the last. Leave out
-            the header and the printed numbers.
+            the header and the printed numbers. A block that is clearly shorter gets fewer rows by itself.
           </p>
           <div className={styles.choices} role="group" aria-label="Block to adjust">
             {blocks.map((_, block) => (
@@ -108,13 +116,8 @@ export function GridOverlay({ photo, form, blocks, startAdjusting, onStart, onAd
           </div>
           <div className={styles.toolbar}>
             <label className={styles.form}>
-              Rows in this block
-              <select
-                value={current.form.rows}
-                onChange={({ target }) =>
-                  change(own.with(selected, { ...current, form: { ...current.form, rows: Number(target.value) } }))
-                }
-              >
+              Rows in each block
+              <select value={rows} onChange={({ target }) => change(withRows(own, Number(target.value)))}>
                 {ROWS.map((rows) => (
                   <option key={rows}>{rows}</option>
                 ))}
@@ -156,7 +159,7 @@ export function GridOverlay({ photo, form, blocks, startAdjusting, onStart, onAd
             onMove={(corners) => setDraft({ blocks, corners })}
             onDone={(corners) => {
               // A tap moves nothing, so there is nothing to read again.
-              if (corners !== current.corners) change(own.with(selected, { ...current, corners }));
+              if (corners !== current.corners) change(withRows(own.with(selected, { ...current, corners }), rows));
             }}
           />
         )}

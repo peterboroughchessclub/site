@@ -1,6 +1,6 @@
 import type { Notation } from '../../core/recognition/notation';
 import type { CastlingSan } from '../../core/recognition/reading';
-import type { Reconstruction } from '../../core/reconstruction/reconstruct';
+import type { Beginning, Reconstruction } from '../../core/reconstruction/reconstruct';
 
 export interface ReadCell {
   /** What the handwriting model made of it, or null for a cell that was not read. */
@@ -16,19 +16,20 @@ export interface ReadSheet {
   readonly notation: Notation | null;
 }
 
-export interface SearchRequest {
-  /** One sheet, or both players' sheets of the same game. */
-  readonly sheets: readonly ReadSheet[];
-  /** The first moves of the game, as far as the user has confirmed them. */
-  readonly known: readonly string[];
-}
-
 export interface FoundGame extends Reconstruction {
   /** One for each sheet. */
   readonly notations: readonly Notation[];
 }
 
+/** The sheets come first: one, or both players' sheets of the same game. Then any number of questions. */
+export type SearchRequest =
+  | { readonly type: 'open'; readonly sheets: readonly ReadSheet[] }
+  /** With the first moves of the game, as far as they are certain. */
+  | { readonly type: 'find'; readonly known: readonly string[] }
+  | { readonly type: 'score'; readonly beginnings: readonly (readonly string[])[] };
+
 export type SearchReply =
   | { readonly type: 'progress'; readonly done: number; readonly total: number }
   | { readonly type: 'found'; readonly game: FoundGame }
+  | { readonly type: 'scored'; readonly tried: readonly Beginning[] }
   | { readonly type: 'failed'; readonly error: string };

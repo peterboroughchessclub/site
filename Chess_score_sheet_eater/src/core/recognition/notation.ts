@@ -51,15 +51,17 @@ function algebraic(move: LegalMove): string[] {
     const targets = captures.map((sign) => `${fromFile}${sign}${move.to}`);
     const short = captures.map((sign) => `${fromFile}${sign}${toFile}`);
     // Some people leave out the file the pawn came from: xc6.
-    const all = promotions(move, [...targets, ...short, `x${move.to}`]);
+    // Or only name the square, or add that file at the end: c6(b).
+    const all = promotions(move, [...targets, ...short, `x${move.to}`, move.to, `${move.to}(${fromFile})`]);
     return move.enPassant ? all.flatMap((text) => [text, `${text}ep`, `${text}e.p.`]) : all;
   }
 
   // The origin is official only when needed, but people add it freely, or forget it.
   const { piece } = move;
-  return ['', fromFile, fromRank].flatMap((origin) =>
-    captures.map((sign) => `${piece}${origin}${sign}${move.to}`),
-  );
+  return [
+    ...['', fromFile, fromRank].flatMap((origin) => captures.map((sign) => `${piece}${origin}${sign}${move.to}`)),
+    `${piece}${move.to}(${fromFile})`,
+  ];
 }
 
 /** What stands on each file at the start, without and with its side of the board. */

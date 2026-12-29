@@ -57,6 +57,10 @@ const SUPPORT = 0.4;
 const ACROSS = 600;
 /** Compared to the widest column. Clock times and numbers are narrower. */
 const WIDE = 0.6;
+/** More of the rule between White and Black than this speaks for a row of moves. */
+const DIVIDED = 0.45;
+/** A row with this many upright lines belongs to a printed chessboard. Handwriting has fewer. */
+const DIAGRAM = 4;
 
 export function findForm(pictures: LinePictures): FoundForm | null {
   const tables = findStacks(pictures).flatMap((stack) => {
@@ -66,7 +70,9 @@ export function findForm(pictures: LinePictures): FoundForm | null {
   const set = belongingTogether(tables);
   if (set.length === 0) return null;
   align(set, pictures);
-  return toForm(withHidden(set, pictures), pictures);
+  const found = toForm(withHidden(sameColumns(set), pictures), pictures);
+  // Something was misunderstood, and a grid without room for moves cannot be fitted.
+  return found.form.blocks.every(({ rows }) => rows >= FEWEST_ROWS / 2) ? found : null;
 }
 
 // --- Horizontal rules
@@ -294,6 +300,8 @@ interface Table extends Stack {
   readonly columns: readonly Column[];
   /** The boundaries on the left of White's columns, and of Black's. */
   readonly pairs: readonly { readonly white: number; readonly black: number }[];
+  /** How much of its vertical rules is there, from 0 to 1. Strokes of writing leave gaps. */
+  readonly clarity: number;
 }
 
 function describe(stack: Stack, pictures: LinePictures): Table | null {
@@ -335,7 +343,9 @@ function describe(stack: Stack, pictures: LinePictures): Table | null {
     pairs.push({ white: wide[index] ?? 0, black: wide[index + 1] ?? 0 });
   }
   // Without a rule between White and Black, it could be any lined paper.
-  return pairs.length > 0 ? { ...stack, columns, pairs } : null;
+  const seen = inside.map((at) => total[Math.round(at * ACROSS)] ?? 0);
+  const clarity = seen.reduce((sum, value) => sum + value, 0) / Math.max(1, seen.length);
+  return pairs.length > 0 ? { ...stack, columns, pairs, clarity } : null;
 }
 
 /** For each place across some rows, how much of the way down there is a vertical stroke. */
@@ -361,6 +371,37 @@ function coverage(rules: readonly Rule[], { width, height, vertical }: LinePictu
     }
   });
   return hits.map((count) => count / Math.max(1, steps));
+}
+
+const coverageByRow = (rules: readonly Rule[], pictures: LinePictures) =>
+  rules.slice(1).map((lower, row) => coverage([rules[row] ?? lower, lower], pictures));
+
+/**
+ * The row from which a chessboard is printed below the last block, or the number of rows. Its middle looks like the rule
+ * between White and Black, but it has many more upright lines.
+ */
+function diagramBelow(table: Table | undefined, pictures: LinePictures): number {
+  const pair = table?.pairs.at(-1);
+  if (!table || !pair) return 0;
+  const [from, to] = [table.columns[pair.white]?.at ?? 0, table.columns[pair.black + 1]?.at ?? 1];
+  const rows = coverageByRow(table.rules, pictures).map((row) => {
+    let count = 0;
+    let last = -Infinity;
+    row.forEach((share, index) => {
+      const at = index / ACROSS;
+      const isRule = table.columns.some((column) => Math.abs(column.at - at) < 0.04 * (to - from));
+      if (share < 0.7 || at < from || at > to || isRule || at - last < 0.05 * (to - from)) return;
+      count += 1;
+      last = at;
+    });
+    return count >= DIAGRAM;
+  });
+  // Nearly all rows from there on, because crowded handwriting can look like it in a few.
+  const start = rows.findIndex((isDiagram, row) => {
+    const rest = rows.slice(row);
+    return isDiagram && rest.filter(Boolean).length >= rest.length * 0.75;
+  });
+  return start < 0 ? rows.length : start;
 }
 
 // --- All blocks together
@@ -514,9 +555,102 @@ function seenShare(rule: Rule, picture: Uint8Array, { width, height }: LinePictu
   return hits / 40;
 }
 
+/**
+ * Blocks side by side are printed alike. Where writing stands in the same place in many rows, its
+ * strokes pass for a vertical rule, so a block that differs from the others takes their columns.
+ */
+function sameColumns(set: readonly Table[]): Table[] {
+  const isAlike = (a: Table, b: Table) =>
+    a.columns.length === b.columns.length &&
+    a.columns.every(({ at }, index) => Math.abs(at - (b.columns[index]?.at ?? 0)) < 0.05);
+  const votes = (table: Table) => set.filter((other) => isAlike(table, other)).length + table.clarity;
+  const model = set.reduce((best, table) => (votes(table) > votes(best) ? table : best));
+  const width = ({ rules }: Table) => length(rules[rules.length >> 1] as Rule);
+  return set.map((table) => {
+    const isComparable = table.pairs.length === model.pairs.length && ratio(width(table), width(model)) > 0.85;
+    if (!isComparable || isAlike(table, model)) return table;
+    const columns = model.columns.map((column) => {
+      const own = table.columns.filter(({ at }) => Math.abs(at - column.at) < 0.04);
+      const nearest = own.sort((a, b) => Math.abs(a.at - column.at) - Math.abs(b.at - column.at))[0];
+      return { at: nearest?.at ?? column.at, ruled: column.ruled };
+    });
+    return { ...table, columns, pairs: model.pairs };
+  });
+}
+
+/**
+ * All blocks have the same rows, except that the last one can be shorter. The rule between White
+ * and Black runs beside rows for moves only, so together the blocks show where those begin and end,
+ * even if more rules were found in the header or below.
+ */
+function sameRows(set: readonly Table[], pictures: LinePictures): { tables: Table[]; lasts: number[] } {
+  const blocks = set.flatMap((table) => table.pairs.map(({ white }) => ({ table, centre: table.columns[white + 1]?.at ?? 0.5 })));
+  const divided = blocks.map(({ table, centre }) => {
+    const rows = coverageByRow(table.rules, pictures);
+    // The rule can lean or bend, so it is followed from the middle row up and down.
+    const reach = Math.ceil((4 * ACROSS) / length(table.rules[rows.length >> 1] as Rule));
+    const seen = rows.map(() => 0);
+    for (const direction of [1, -1] as const) {
+      let at = Math.round(centre * ACROSS);
+      for (let row = rows.length >> 1; row >= 0 && row < rows.length; row += direction) {
+        const own = rows[row] ?? [];
+        let best = at;
+        for (let near = at - reach; near <= at + reach; near++) if ((own[near] ?? 0) > (own[best] ?? 0)) best = near;
+        seen[row] = own[best] ?? 0;
+        if ((own[best] ?? 0) > 0.6) at = best;
+      }
+    }
+    return seen.map((share) => share - DIVIDED);
+  });
+  /** Where writing covers a block, its strokes pass for the rule, so the emptier ones say more. */
+  const trust = (own: readonly number[]) => (own.filter((value) => value > 0.9 - DIVIDED).length / own.length) ** 2 + 0.01;
+  /** How far to go from one row in one direction, to have the most of the rule and the fewest rows without it. */
+  const reachFrom = (start: number, direction: 1 | -1, voters: readonly (readonly number[])[]) => {
+    // At the top, writing can hide the rule in one block. Below the moves, printed words can pass for
+    // it, so there all blocks that show it well must agree.
+    const clearest = Math.max(...voters.map(trust));
+    const heard = voters.filter((own) => trust(own) >= clearest * 0.6);
+    let best = { row: start, sum: 0 };
+    let sum = 0;
+    for (let row = start; row >= 0 && voters.some((own) => row < own.length); row += direction) {
+      sum +=
+        direction === 1
+          ? Math.min(...heard.map((own) => own[row] ?? -DIVIDED))
+          : voters.reduce((all, own) => all + (own[row] ?? -DIVIDED) * trust(own), 0);
+      if (sum >= best.sum) best = { row, sum };
+    }
+    return best.row;
+  };
+  const full = blocks.length > 1 ? divided.slice(0, -1) : divided;
+  const inside = Math.max(...full.map((own) => own.length)) >> 2;
+  // All begin at the same row, but the last one says nothing about where the others end.
+  const best = { from: reachFrom(inside, -1, divided), to: reachFrom(inside, 1, full) + 1 };
+  const count = best.to - best.from;
+
+  const own = (divided.at(-1) ?? []).slice(0, diagramBelow(set.at(-1), pictures)).slice(best.from, best.to);
+  let end = { at: count, sum: -Infinity };
+  own.reduce((total, value, row) => {
+    if (total + value >= end.sum) end = { at: row + 1, sum: total + value };
+    return total + value;
+  }, 0);
+  // Neither a row less nor a block with hardly any rows is likely to be printed.
+  const lastCount = count - end.at <= 2 || end.at < count / 3 ? count : end.at;
+
+  const tables = set.map((table) => {
+    const rules = table.rules.slice(best.from, best.to + 1);
+    while (rules.length <= count && rules.length > lastCount) rules.push(nearby(beyond(rules, 1), pictures).rule);
+    return { ...table, rules, headed: table.headed || best.from > 0 };
+  });
+  const lasts = blocks.map(({ table }, index) =>
+    Math.min(index === blocks.length - 1 ? lastCount : count, (tables[set.indexOf(table)]?.rules.length ?? 1) - 1),
+  );
+  return { tables, lasts };
+}
+
 /** Decides which rows hold moves, and cuts the tables into blocks. */
 function toForm(set: readonly Table[], pictures: LinePictures): FoundForm {
-  const blocks = set.flatMap((table) => table.pairs.map((pair) => ({ table, ...pair })));
+  const { tables, lasts } = sameRows(set, pictures);
+  const blocks = tables.flatMap((table) => table.pairs.map((pair) => ({ table, ...pair })));
   const boundary = ({ table }: (typeof blocks)[number], column: number) => table.columns[column]?.at ?? 0;
 
   /** Whether there is a rule between White and Black in some row; -1 is the one above all others. */
@@ -572,14 +706,6 @@ function toForm(set: readonly Table[], pictures: LinePictures): FoundForm {
     return { inked, certain, isShared };
   });
   const numbered = numbers.filter(({ certain }) => certain);
-  // Below the moves there can be a row for the result, without a rule between White and Black.
-  const lasts = blocks.map(({ table }) => {
-    // One table ends at one height, whatever a shadow hides of its last rows.
-    const own = blocks.filter((block) => block.table === table);
-    let last = table.rules.length - 1;
-    while (last > FEWEST_ROWS && !own.some((block) => isDivided(block, last - 1))) last -= 1;
-    return last;
-  });
   const rows = Math.max(...lasts);
 
   let skip = 0;
@@ -601,7 +727,7 @@ function toForm(set: readonly Table[], pictures: LinePictures): FoundForm {
   // starts there all the same.
   const isOpen =
     skip === 0 &&
-    set.every(({ headed }) => !headed) &&
+    tables.every(({ headed }) => !headed) &&
     // Most forms have a multiple of five rows, so less proof is enough where one is missing.
     blocks.filter((block) => isDivided(block, -1, rows % 5 === 4 ? 0.3 : 0.55)).length > blocks.length / 2;
 

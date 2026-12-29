@@ -68,6 +68,9 @@ export interface SheetReading {
 
 /** Finding lines needs no more detail than this, and small images are much faster. */
 const WORKING_HEIGHT = 1600;
+/** How much darker than the paper around it a faint rule is, of 255, and how long the part that is seen. */
+const FAINT = 4;
+const FAINT_LENGTH = 34;
 export const CELL_WIDTH = 288;
 export const CELL_HEIGHT = 128;
 /** Pixels of a cut-out name for each unit of `HEADER`. */
@@ -136,11 +139,12 @@ export class ScoresheetPipeline {
 
       this.keepLines(ink, horizontal, 'horizontal', track);
       this.keepLines(ink, vertical, 'vertical', track);
-      const lines = track(new cv.Mat());
-      cv.bitwise_or(horizontal, vertical, lines);
       this.worked = this.workOut(toGray(ink));
+      if (!this.worked || averageFit(this.worked.grids) < CLEAR_FIT) this.lookCloser(toGray(ink), track);
+      const lines = track(new cv.Mat());
+      cv.bitwise_or(this.kept.horizontal, this.kept.vertical, lines);
 
-      this.shapes = this.shapesIn(lines, horizontal, track);
+      this.shapes = this.shapesIn(lines, this.kept.horizontal, track);
       return {
         steps: { evened: toGray(evened), ink: toGray(ink), lines: toGray(lines) },
         reading: this.read(this.detect(FORMS, this.worked)) ?? this.guess(this.worked?.form ?? FORMS[0]),
@@ -155,6 +159,34 @@ export class ScoresheetPipeline {
     }
     const form = formOf(choice);
     return this.read(this.detect([form], null)) ?? this.guess(form);
+  }
+
+  /**
+   * Some forms have rules of fine dots, hardly darker than the paper. Averaging along a rule brings
+   * it out, and blurs writing. That also finds more that is no rule, so it is only for when the usual
+   * way finds too little, and only kept if it finds more.
+   */
+  private lookCloser(ink: GrayImage, track: Track): void {
+    const { cv } = this;
+    const kept = this.require();
+    const before = { horizontal: kept.horizontal, vertical: kept.vertical, worked: this.worked };
+    const faint = (size: InstanceType<OpenCv['Size']>) => {
+      const soft = track(new cv.Mat());
+      cv.blur(kept.evened, soft, size);
+      const dark = track(new cv.Mat());
+      cv.adaptiveThreshold(soft, dark, 255, cv.ADAPTIVE_THRESH_MEAN_C, cv.THRESH_BINARY_INV, 25, FAINT);
+      return dark;
+    };
+    const horizontal = new cv.Mat();
+    const vertical = new cv.Mat();
+    this.keepLines(faint(new cv.Size(21, 1)), horizontal, 'horizontal', track, FAINT_LENGTH);
+    this.keepLines(faint(new cv.Size(1, 21)), vertical, 'vertical', track, FAINT_LENGTH);
+    this.kept = { ...kept, horizontal, vertical };
+    const worked = this.workOut(ink);
+    const isBetter = worked && averageFit(worked.grids) > averageFit(before.worked?.grids ?? []);
+    if (isBetter) this.worked = worked;
+    else this.kept = kept;
+    for (const mat of isBetter ? [before.horizontal, before.vertical] : [horizontal, vertical]) mat.delete();
   }
 
   /** Works out a form that is not one of the known ones. */
@@ -282,6 +314,7 @@ export class ScoresheetPipeline {
     target: Mat,
     direction: 'horizontal' | 'vertical',
     track: Track,
+    shortest = 26,
   ): void {
     const { cv } = this;
     const brush = (length: number, thickness: number) =>
@@ -296,7 +329,7 @@ export class ScoresheetPipeline {
     // Thickening first lets a tilted line still contain a straight run.
     const thick = track(new cv.Mat());
     cv.dilate(ink, thick, brush(1, 3));
-    cv.morphologyEx(thick, target, cv.MORPH_OPEN, brush(26, 1));
+    cv.morphologyEx(thick, target, cv.MORPH_OPEN, brush(shortest, 1));
   }
 
   private shapesIn(lines: Mat, horizontal: Mat, track: Track): Shape[] {

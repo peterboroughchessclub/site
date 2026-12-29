@@ -5,7 +5,7 @@ import { legalMoves, parseFen } from '../../src/core/chess/position';
 import { SAMPLE_GAMES } from '../../src/core/chess/sample-games';
 import { castlingReading } from '../../src/core/recognition/reading';
 import { textReading } from '../../src/core/recognition/text-score';
-import { reconstruct, type Entry, type WrittenSheet } from '../../src/core/reconstruction/reconstruct';
+import { GameSearch, reconstruct, type Entry, type WrittenSheet } from '../../src/core/reconstruction/reconstruct';
 import { random, simulate } from '../support/simulate';
 
 const START = parseFen('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1');
@@ -192,6 +192,27 @@ describe('reconstruct', () => {
 
   it('returns no moves for no cells', () => {
     expect(reconstruct(START, [{ entries: [], notation: 'algebraic' }]).moves).toEqual([]);
+  });
+});
+
+describe('GameSearch', () => {
+  it('compares beginnings by the cells just after them', () => {
+    // The third cell could be either knight, but only one can go on to b3.
+    const search = new GameSearch(START, [sheet('d4 d5 Nd2 Nf6 Nb3 e6')]);
+    const [right, wrong] = search.scoreBeginnings([
+      ['d4', 'd5', 'Nd2'],
+      ['d4', 'd5', 'Nf3'],
+    ]);
+    expect(right?.moves.join(' ')).toBe('d4 d5 Nd2 Nf6 Nb3 e6');
+    expect(right?.score).toBeGreaterThan(wrong?.score ?? 0);
+  });
+
+  it('gives the same answers when it is asked again', () => {
+    const cells = [sheet('d4 d5 Nd2 Nf6 Nb3 e6')];
+    const search = new GameSearch(START, cells);
+    search.scoreBeginnings([['d4', 'd5', 'Nc3']]);
+    search.reconstruct({ known: ['d4', 'd6'] });
+    expect(search.reconstruct()).toEqual(reconstruct(START, cells));
   });
 });
 

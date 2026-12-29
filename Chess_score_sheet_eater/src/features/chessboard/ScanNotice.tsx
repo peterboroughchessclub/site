@@ -52,7 +52,7 @@ export function ScanNotice({ gameId, doubts, moves }: ScanNoticeProps) {
         : 'Read from your photo. Every move looks right.'}
       <Button
         variant={doubts > 0 ? 'primary' : 'plain'}
-        onClick={() => void navigate('/scan', { state: { check: doubts > 0 } })}
+        onClick={() => void navigate('/scan')}
       >
         {doubts > 0 ? 'Check them' : 'See the photo'}
       </Button>

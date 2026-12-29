@@ -16,8 +16,8 @@ import {
 } from '../../src/core/scoresheet/layout';
 import { readCells } from '../../src/services/recognition/read-cells';
 import { readNames } from '../../src/services/names/read-names';
-import { findGame } from '../../src/services/reconstruction/find-game';
-import type { FoundGame } from '../../src/services/reconstruction/messages';
+import { openSearch } from '../../src/services/reconstruction/open-search';
+import type { FoundGame, ReadSheet } from '../../src/services/reconstruction/messages';
 import type { SheetReply, SheetRequest } from '../../src/services/scoresheet/messages';
 import type { GrayImage, SheetReading } from '../../src/services/scoresheet/pipeline';
 import { memoryStore, type Store } from '../../src/services/storage';
@@ -31,7 +31,9 @@ vi.mock('../../src/services/names/read-names', () => ({
   },
   readNames: vi.fn(),
 }));
-vi.mock('../../src/services/reconstruction/find-game');
+vi.mock('../../src/services/reconstruction/open-search');
+/** Stands in for the search: these sheets, with these moves known. */
+const findGame = vi.fn<(request: { sheets: readonly ReadSheet[]; known: readonly string[] }) => Promise<FoundGame>>();
 vi.mock('../../src/services/position-judge', () => ({
   PositionJudge: class {
     whiteShare = () => Promise.resolve(0.5);
@@ -111,8 +113,13 @@ describe('scan screen', () => {
     FakeWorker.answer = ({ id }) => opened(id, reading());
     vi.stubGlobal('Worker', FakeWorker);
     vi.mocked(readCells).mockResolvedValue([]);
+    vi.mocked(openSearch).mockImplementation((sheets) => ({
+      find: (known) => findGame({ sheets, known }),
+      score: (beginnings) => Promise.resolve(beginnings.map((moves) => ({ score: 0, moves }))),
+      close: () => undefined,
+    }));
     // Most tests here are about the photo, so the search does not finish.
-    vi.mocked(findGame).mockReturnValue(new Promise(() => undefined));
+    findGame.mockReturnValue(new Promise(() => undefined));
     // jsdom has none of these.
     URL.createObjectURL = () => 'blob:photo';
     URL.revokeObjectURL = () => undefined;
@@ -139,44 +146,58 @@ describe('scan screen', () => {
     return user;
   }
 
-  it('puts the moves on the board without any button, and marks the uncertain ones', async () => {
-    vi.mocked(findGame).mockResolvedValue(FOUND);
+  /** Leaves the moves in doubt for later. */
+  async function scanToBoard(store?: Store) {
+    const user = await scan(store);
+    await user.click(await screen.findByRole('button', { name: 'Go to the board' }));
+    await screen.findByRole('button', { name: 'e4' });
+    return user;
+  }
+
+  it('starts with the first move in doubt, and goes to the board after the last, without any button', async () => {
+    findGame.mockResolvedValue(FOUND);
     const store = memoryStore();
     const user = await scan(store);
-
-    expect(await screen.findByRole('button', { name: /^Nf3\s+\?\s*not sure$/ })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'e4' })).toBeInTheDocument();
-    expect((await store.games())[0]?.game.moves).toHaveLength(3);
-
-    // One tap leads to the handwriting of the uncertain move, without reading it again.
-    await user.click(await screen.findByRole('button', { name: 'Check them' }));
     await user.click(await screen.findByRole('button', { name: 'Nf3 is right' }));
+
+    expect(await screen.findByText(/Read from your photo. Every move looks right/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Nf3' })).toBeInTheDocument();
+    expect((await store.games()).map(({ game }) => game.moves.length)).toEqual([3]);
     expect(findGame).toHaveBeenCalledTimes(1);
     expect(FakeWorker.requests).toHaveLength(1);
+  });
 
-    await user.click(screen.getByRole('button', { name: 'Go to the board' }));
-    expect(await screen.findByText(/Every move looks right/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Nf3' })).toBeInTheDocument();
-    expect(await store.games()).toHaveLength(1);
+  it('goes straight to the board if there is nothing to check', async () => {
+    findGame.mockResolvedValue({ ...FOUND, moves: FOUND.moves.map((move) => ({ ...move, probability: 0.99, alternatives: [] })) });
+    await scan();
+    expect(await screen.findByText(/Read from your photo. Every move looks right/)).toBeInTheDocument();
+  });
+
+  it('marks moves in doubt on the board, and leads back to them', async () => {
+    findGame.mockResolvedValue(FOUND);
+    const user = await scanToBoard();
+    expect(screen.getByRole('button', { name: /^Nf3\s+\?\s*not sure$/ })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Check them' }));
+    expect(await screen.findByRole('button', { name: 'Nf3 is right' })).toBeInTheDocument();
+    expect(findGame).toHaveBeenCalledTimes(1);
   });
 
   it('updates the game on the board after a correction', async () => {
-    vi.mocked(findGame).mockResolvedValue(FOUND);
+    findGame.mockResolvedValue(FOUND);
     const user = await scan();
-    await user.click(await screen.findByRole('button', { name: 'Check them' }));
+    await screen.findByRole('button', { name: 'Nf3 is right' });
     const corrected = FOUND.moves.map((move, i) => (i === 2 ? { ...move, san: 'Nh3' } : move));
-    vi.mocked(findGame).mockResolvedValue({ ...FOUND, moves: corrected });
+    findGame.mockResolvedValue({ ...FOUND, moves: corrected });
     await user.click(await screen.findByRole('button', { name: /^Nh3/ }));
-    // Correcting does not take the user away: there may be more to check.
-    await user.click(await screen.findByRole('button', { name: 'Go to the board' }));
+    // That was the last one, so the board follows.
+    expect(await screen.findByText(/Read from your photo. Every move looks right/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Nh3' })).toBeInTheDocument();
   });
 
   it('says what makes a move uncertain', async () => {
     const moves = FOUND.moves.map((move, i) => (i === 1 ? { ...move, matchesInk: false } : move));
-    vi.mocked(findGame).mockResolvedValue({ ...FOUND, moves });
+    findGame.mockResolvedValue({ ...FOUND, moves });
     const user = await scan();
-    await user.click(await screen.findByRole('button', { name: 'Check them' }));
     // Nearly certain from the game alone, so a percentage would hide the reason.
     expect(await screen.findByRole('button', { name: 'e5 Ink unclear' })).toBeInTheDocument();
     expect(screen.getByText(/looks like a different move, but this one fits/)).toBeInTheDocument();
@@ -188,14 +209,13 @@ describe('scan screen', () => {
     const moves = FOUND.moves.map((move, i) =>
       i === 0 ? { ...move, probability: 0.1, alternatives: [{ san: 'd4', probability: 0.9 }] } : move,
     );
-    vi.mocked(findGame).mockResolvedValue({ ...FOUND, moves });
-    const user = await scan();
-    await user.click(await screen.findByRole('button', { name: 'Check them' }));
+    findGame.mockResolvedValue({ ...FOUND, moves });
+    await scan();
     expect(await screen.findByText(/Here d4 seems likelier, but the rest of the game fits e4/)).toBeInTheDocument();
   });
 
   it('stays with the photo while the grid is adjusted, but reads the moves', async () => {
-    vi.mocked(findGame).mockResolvedValue(FOUND);
+    findGame.mockResolvedValue(FOUND);
     FakeWorker.answer = (request) =>
       request.type === 'open'
         ? opened(request.id, reading({ detected: false }))
@@ -211,9 +231,8 @@ describe('scan screen', () => {
 
   describe('when a move is changed on the board', () => {
     const start = async (store = memoryStore()) => {
-      vi.mocked(findGame).mockResolvedValueOnce(FOUND);
-      const user = await scan(store);
-      await screen.findByRole('button', { name: 'e5' });
+      findGame.mockResolvedValueOnce(FOUND);
+      const user = await scanToBoard(store);
       return { user, store };
     };
     const play = async (user: ReturnType<typeof userEvent.setup>, san: string) =>
@@ -231,10 +250,10 @@ describe('scan screen', () => {
 
     it('reads the later moves again, and can undo that', async () => {
       const { user, store } = await start();
-      vi.mocked(findGame).mockResolvedValueOnce(gameOf('d4', 'd5', 'c4'));
+      findGame.mockResolvedValueOnce(gameOf('d4', 'd5', 'c4'));
       await play(user, 'd4');
       expect(await screen.findByRole('button', { name: /^c4\s+\?/ })).toBeInTheDocument();
-      expect(vi.mocked(findGame).mock.lastCall?.[0].known).toEqual(['d4']);
+      expect(findGame.mock.lastCall?.[0].known).toEqual(['d4']);
       // The photo was opened before, and the user is still at the move they changed.
       expect(FakeWorker.requests).toHaveLength(1);
       expect(screen.getByRole('button', { name: 'd4' })).toHaveAttribute('aria-current', 'step');
@@ -251,16 +270,16 @@ describe('scan screen', () => {
       const { user } = await start();
       await play(user, 'd4');
       expect(await screen.findByText(/Reading the later moves/)).toBeInTheDocument();
-      vi.mocked(findGame).mockResolvedValueOnce(gameOf('d4', 'Nf6', 'c4'));
+      findGame.mockResolvedValueOnce(gameOf('d4', 'Nf6', 'c4'));
       await play(user, 'Nf6');
       expect(await screen.findByRole('button', { name: /^c4\s+\?/ })).toBeInTheDocument();
-      expect(vi.mocked(findGame).mock.lastCall?.[0].known).toEqual(['d4', 'Nf6']);
+      expect(findGame.mock.lastCall?.[0].known).toEqual(['d4', 'Nf6']);
       expect(screen.queryByText(/Reading the later moves/)).not.toBeInTheDocument();
     });
 
     it('keeps an earlier change when a later one is undone while still reading', async () => {
       const { user, store } = await start();
-      vi.mocked(findGame).mockResolvedValueOnce(gameOf('d4', 'd5', 'c4'));
+      findGame.mockResolvedValueOnce(gameOf('d4', 'd5', 'c4'));
       await play(user, 'd4');
       await screen.findByRole('button', { name: /^c4\s+\?/ });
       await play(user, 'Nf6');
@@ -273,10 +292,10 @@ describe('scan screen', () => {
     it('offers to try again after a failure', async () => {
       vi.spyOn(console, 'error').mockImplementation(() => undefined);
       const { user } = await start();
-      vi.mocked(findGame).mockRejectedValueOnce(new Error('no'));
+      findGame.mockRejectedValueOnce(new Error('no'));
       await play(user, 'd4');
       expect(await screen.findByRole('alert')).toHaveTextContent('could not be read');
-      vi.mocked(findGame).mockResolvedValueOnce(gameOf('d4', 'd5', 'c4'));
+      findGame.mockResolvedValueOnce(gameOf('d4', 'd5', 'c4'));
       await user.click(screen.getByRole('button', { name: 'Try again' }));
       expect(await screen.findByRole('button', { name: 'd5' })).toBeInTheDocument();
     });
@@ -286,13 +305,12 @@ describe('scan screen', () => {
     const other = { ...FOUND, moves: FOUND.moves.map((move, i) => (i === 0 ? { ...move, san: 'd4' } : move)) };
 
     async function openPhotoAgain() {
-      vi.mocked(findGame).mockResolvedValueOnce(FOUND);
+      findGame.mockResolvedValueOnce(FOUND);
       FakeWorker.answer = (request) =>
         request.type === 'open'
           ? opened(request.id, reading())
           : { id: request.id, type: 'adjusted', reading: reading() };
       const user = await scan();
-      await user.click(await screen.findByRole('button', { name: 'Check them' }));
       await user.click(await screen.findByRole('button', { name: 'Adjust grid' }));
       return user;
     }
@@ -304,11 +322,11 @@ describe('scan screen', () => {
     it('puts the last reading on the board, even if an older one ends in between', async () => {
       const user = await openPhotoAgain();
       let finishOlder: (found: FoundGame) => void = () => undefined;
-      vi.mocked(findGame).mockReturnValueOnce(new Promise((resolve) => (finishOlder = resolve)));
+      findGame.mockReturnValueOnce(new Promise((resolve) => (finishOlder = resolve)));
       await moveCorner(user);
       await vi.waitFor(() => expect(findGame).toHaveBeenCalledTimes(2));
 
-      vi.mocked(findGame).mockResolvedValueOnce(other);
+      findGame.mockResolvedValueOnce(other);
       // The older search ends while the worker is still cutting out the new cells.
       fireEvent.keyDown(screen.getByRole('button', { name: /^Top left corner/ }), { key: 'ArrowRight' });
       finishOlder(FOUND);
@@ -325,7 +343,8 @@ describe('scan screen', () => {
       await user.click(screen.getByRole('link', { name: 'Board' }));
       expect(await screen.findByText(/still the old moves/)).toBeInTheDocument();
 
-      vi.mocked(findGame).mockResolvedValueOnce(other);
+      const sure = other.moves.map((move) => ({ ...move, probability: 0.99, alternatives: [] }));
+      findGame.mockResolvedValueOnce({ ...other, moves: sure });
       await user.click(screen.getByRole('button', { name: 'Finish reading' }));
       // Nothing left to do at the photo, so this leads straight back.
       expect(await screen.findByRole('button', { name: 'd4' })).toBeInTheDocument();
@@ -336,7 +355,7 @@ describe('scan screen', () => {
   describe('the names of the players', () => {
     const withNames = () => {
       FakeWorker.answer = ({ id }) => opened(id, { ...reading(), names: { white: image, black: image } });
-      vi.mocked(findGame).mockResolvedValue(FOUND);
+      findGame.mockResolvedValue(FOUND);
     };
     const nameOf = (color: string) => screen.getByRole('combobox', { name: `${color}'s name` });
 
@@ -366,8 +385,7 @@ describe('scan screen', () => {
       let finish: (names: { white: string; black: string }) => void = () => undefined;
       vi.mocked(readNames).mockReturnValue(new Promise((resolve) => (finish = resolve)));
       const store = memoryStore();
-      const user = await scan(store);
-      await screen.findByRole('button', { name: 'e4' });
+      const user = await scanToBoard(store);
       await user.type(nameOf('White'), 'Carla');
       finish({ white: 'Anna', black: 'Bob' });
       await screen.findByRole('button', { name: 'Bob is right' });
@@ -385,8 +403,7 @@ describe('scan screen', () => {
       withNames();
       nameReader.isThere = false;
       vi.mocked(readNames).mockClear();
-      const user = await scan();
-      await screen.findByRole('button', { name: 'e4' });
+      const user = await scanToBoard();
       await user.type(nameOf('White'), 'Carla');
       await user.click(screen.getByRole('link', { name: 'Scan' }));
       expect(await screen.findByRole('img', { name: "White's name on the sheet" })).toBeInTheDocument();
@@ -400,8 +417,7 @@ describe('scan screen', () => {
       vi.spyOn(console, 'error').mockImplementation(() => undefined);
       withNames();
       vi.mocked(readNames).mockRejectedValue(new Error('offline'));
-      const user = await scan();
-      await screen.findByRole('button', { name: 'e4' });
+      const user = await scanToBoard();
       await user.click(screen.getByRole('link', { name: 'Scan' }));
       expect(await screen.findByText(/names could not be read/)).toBeInTheDocument();
       expect(nameOf('White')).toHaveValue('');
@@ -413,9 +429,8 @@ describe('scan screen', () => {
       user.click(screen.getByRole('link', { name }));
 
     it('shows the photo of the game on the board, and of no other', async () => {
-      vi.mocked(findGame).mockResolvedValue(FOUND);
-      const user = await scan();
-      await screen.findByRole('button', { name: 'e4' });
+      findGame.mockResolvedValue(FOUND);
+      const user = await scanToBoard();
 
       await go(user, 'Games');
       await user.click(screen.getByRole('button', { name: 'The Opera Game' }));
@@ -431,17 +446,16 @@ describe('scan screen', () => {
     });
 
     it('makes a new game of a new photo, and keeps both', async () => {
-      vi.mocked(findGame).mockResolvedValue(FOUND);
+      findGame.mockResolvedValue(FOUND);
       const store = memoryStore();
-      const user = await scan(store);
-      await screen.findByRole('button', { name: 'e4' });
+      const user = await scanToBoard(store);
       await go(user, 'Scan');
       await user.click(await screen.findByRole('button', { name: 'New scan' }));
       await go(user, 'Board');
       expect(screen.queryByRole('button', { name: 'e4' })).not.toBeInTheDocument();
       await go(user, 'Scan');
       await user.upload(await screen.findByLabelText('Scoresheet photo'), photo('b.jpg'));
-      await screen.findByRole('button', { name: 'e4' });
+      await screen.findByRole('button', { name: 'Nf3 is right' });
       const games = await store.games();
       expect(games).toHaveLength(2);
       for (const { id } of games) expect((await store.scan(id))?.sheets).toHaveLength(1);
@@ -547,7 +561,7 @@ describe('scan screen', () => {
     expect(screen.queryByRole('button', { name: '41–60' })).not.toBeInTheDocument();
   });
 
-  it('takes any number of blocks and rows', async () => {
+  it('takes any number of blocks, and one number of rows for all', async () => {
     FakeWorker.answer = (request) =>
       request.type === 'adjust'
         ? { id: request.id, type: 'adjusted', reading: reading({ form: formOf(request.form) }) }
@@ -557,15 +571,15 @@ describe('scan screen', () => {
     await user.click(screen.getByRole('button', { name: 'Remove this block' }));
     await vi.waitFor(() => expect(screen.queryByRole('button', { name: '41–60' })).not.toBeInTheDocument());
 
-    await user.selectOptions(screen.getByLabelText('Rows in this block'), '30');
-    expect(await screen.findByRole('button', { name: '21–50' })).toHaveAttribute('aria-pressed', 'true');
+    await user.selectOptions(screen.getByLabelText('Rows in each block'), '30');
+    expect(await screen.findByRole('button', { name: '31–60' })).toHaveAttribute('aria-pressed', 'true');
     await user.click(screen.getByRole('button', { name: 'Add a block' }));
-    expect(await screen.findByRole('button', { name: '51–80' })).toHaveAttribute('aria-pressed', 'true');
+    expect(await screen.findByRole('button', { name: '61–90' })).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('does not leave for the board while someone adjusts the grid', async () => {
     let finish: (found: typeof FOUND) => void = () => undefined;
-    vi.mocked(findGame).mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    findGame.mockReturnValue(new Promise((resolve) => (finish = resolve)));
     const user = await scan();
     await user.click(await screen.findByRole('button', { name: 'Adjust grid' }));
     await vi.waitFor(() => expect(findGame).toHaveBeenCalled());
@@ -584,9 +598,8 @@ describe('scan screen', () => {
   });
 
   it('leads from the board to sending the sheet, also while moves are in doubt', async () => {
-    vi.mocked(findGame).mockResolvedValue(FOUND);
-    const user = await scan();
-    await screen.findByRole('button', { name: 'Check them' });
+    findGame.mockResolvedValue(FOUND);
+    const user = await scanToBoard();
     await user.click(screen.getByRole('button', { name: /this sheet$/ }));
     expect(await screen.findByText(/^1 move still needs a check/)).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: /every move with the sheet/ })).toBeEnabled();

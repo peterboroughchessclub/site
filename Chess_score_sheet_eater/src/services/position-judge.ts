@@ -8,21 +8,26 @@ import { forWhite, whiteShare } from '../core/engine/evaluation';
 import { parseUciLine, type Score } from '../core/engine/uci';
 import type { ConnectEngine, EngineTransport } from './engine-client';
 
-/** Deep enough to see that a piece is lost, at a few milliseconds each. */
-const DEPTH = 10;
+/**
+ * A blunder shows at once, so a short look does: about 4 ms, where depth 10 takes 11 ms. Counting
+ * positions instead of time gives the same answers on every device.
+ */
+const LIMIT = 'depth 8 nodes 5000';
 /** An engine whose .wasm is missing says nothing at all. */
 const TIMEOUT_MS = 15_000;
 
 export class PositionJudge {
   private readonly connect: ConnectEngine;
+  private readonly limit: string;
   private readonly known = new Map<string, number>();
   private transport: EngineTransport | null = null;
   private queue: Promise<unknown> = Promise.resolve();
   private onLine: (line: string) => void = () => undefined;
   private onError: (error: Error) => void = () => undefined;
 
-  constructor(connect: ConnectEngine) {
+  constructor(connect: ConnectEngine, limit = LIMIT) {
     this.connect = connect;
+    this.limit = limit;
   }
 
   /** White's expected share of the point, from 0 to 1. The game must not be over. */
@@ -51,7 +56,7 @@ export class PositionJudge {
       await this.talk(['uci'], 'uciok');
     }
     let score: Score | null = null;
-    await this.talk([`position fen ${fen}`, `go depth ${DEPTH}`], 'bestmove', (line) => {
+    await this.talk([`position fen ${fen}`, `go ${this.limit}`], 'bestmove', (line) => {
       const message = parseUciLine(line);
       if (message?.type === 'info') score = message.score;
     });

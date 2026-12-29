@@ -17,5 +17,24 @@
       "9",
       "10"
     ]
+  },
+  {
+    "date": "2026-12-29",
+    "change": "A second look at odd moves with Stockfish",
+    "moves": 528,
+    "corrections": 21,
+    "corrections by sheet": {
+      "1": 0,
+      "2": 7,
+      "3": 0,
+      "4": 3,
+      "5": 0,
+      "6": 4,
+      "7": 7
+    },
+    "own sheets trained on": [
+      "9",
+      "10"
+    ]
   }
 ]

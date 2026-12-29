@@ -133,6 +133,22 @@ export function movesOnly({ rows, columns, white, black, firstMove, firstRule }:
   };
 }
 
+/** Compared to the tallest block. One that is shorter than this has fewer rows, not narrower ones. */
+const SHORT = 0.88;
+
+/**
+ * How many rows each block has, if a full one has `count`. They are printed alike, but the last
+ * one is often cut short to leave room for something else, and then its height tells.
+ */
+export function rowsOfBlocks(corners: readonly Quad[], count: number): number[] {
+  const heights = corners.map(([a, b, c, d]) => (Math.hypot(d.x - a.x, d.y - a.y) + Math.hypot(c.x - b.x, c.y - b.y)) / 2);
+  const tallest = Math.max(...heights);
+  return heights.map((height) => {
+    const share = tallest > 0 ? height / tallest : 1;
+    return share < SHORT ? Math.max(1, Math.round(count * share)) : count;
+  });
+}
+
 /** Horizontal boundaries in a block, counting any that is not printed. */
 export function lineCount({ firstMove, rows }: BlockForm): number {
   return firstMove + rows + 1;

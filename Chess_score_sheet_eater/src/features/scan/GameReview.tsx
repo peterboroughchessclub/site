@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router';
+import { useNavigate } from 'react-router';
 import { Button } from '../../components/Button';
 import { GrayCanvas } from '../../components/GrayCanvas';
 import { Notice } from '../../components/Notice';
@@ -22,6 +22,8 @@ interface GameReviewProps {
   found: FoundGame;
   /** How many moves, from the first, the user has confirmed. */
   known: number;
+  /** Whether to open the first move in doubt without being asked. */
+  startChecking: boolean;
   /** Whether the user has said where the game ends. */
   ended: boolean;
   busy: boolean;
@@ -44,9 +46,9 @@ export function GameReview(props: GameReviewProps) {
   const { moves, unused } = found;
   const navigate = useNavigate();
   const doubtful = doubtfulMoves(moves, known);
-  // Whoever comes here from the board to check moves starts at the first of them.
-  const { state } = useLocation() as { state: { check?: boolean } | null };
-  const [selected, setSelected] = useState(state?.check ? (doubtful[0] ?? null) : null);
+  /** 'next' stands for the first move in doubt, also after a search has changed which one that is. */
+  const [chosen, setSelected] = useState<number | 'next' | null>(props.startChecking && !props.mismatch ? 'next' : null);
+  const selected = chosen === 'next' ? (doubtful[0] ?? null) : chosen;
   const game = useMemo(() => gameFromMoves(moves.map(({ san }) => san)), [moves]);
 
   const firstDoubt = doubtful[0] ?? moves.length;
@@ -201,15 +203,15 @@ export function GameReview(props: GameReviewProps) {
                       }}
                       onCorrect={(san) => {
                         props.onCorrect(open, san);
-                        setSelected(null);
+                        setSelected('next');
                       }}
                       onCastle={(san) => {
                         props.onCastle(open, san);
-                        setSelected(null);
+                        setSelected('next');
                       }}
                       onEnd={() => {
                         props.onEnd(open);
-                        setSelected(null);
+                        setSelected('next');
                       }}
                     />
                   </td>

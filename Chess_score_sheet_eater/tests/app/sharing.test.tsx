@@ -95,6 +95,7 @@ describe('asking another AI', () => {
           busy={false}
           ignored={[]}
           mismatch={false}
+          startChecking={false}
           onConfirm={(ply) => {
             onConfirm(ply);
             setKnown(ply + 1);

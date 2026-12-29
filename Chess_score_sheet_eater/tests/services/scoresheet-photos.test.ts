@@ -51,3 +51,15 @@ describe.each(SHEETS)('$file', { timeout: 30_000 }, ({ file, form, path, lastWhi
     expect(wrong).toEqual(extra);
   });
 });
+
+// The dotted rules of this form can hardly be seen, and its last block is cut short.
+describe.each(['sheet-8', 'incoming/2f034b54e3bdc4afb3a605bd7c91aa5d'])('%s', { timeout: 30_000 }, (file) => {
+  const path = `scoresheets/${file}.pgm`;
+  it.skipIf(!existsSync(path))('has as many rows as are printed', async () => {
+    const pipeline = new ScoresheetPipeline(await loadOpenCv());
+    const { reading } = pipeline.open(readPgm(path));
+    pipeline.close();
+    expect(reading.detected).toBe(true);
+    expect(reading.form.blocks.map(({ rows, columns }) => `${rows}x${columns.length - 1}`)).toEqual(['29x2', '29x2', '22x2']);
+  });
+});

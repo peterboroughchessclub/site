@@ -1,4 +1,5 @@
-import { NavLink, Outlet } from 'react-router';
+import { useLayoutEffect } from 'react';
+import { NavLink, Outlet, useLocation } from 'react-router';
 import { Icon, type IconName } from '../components/Icon';
 import { NewVersion } from './NewVersion';
 import styles from './AppLayout.module.css';
@@ -12,6 +13,12 @@ const SCREENS: readonly { to: string; label: string; icon: IconName }[] = [
 ];
 
 export function AppLayout() {
+  const { pathname } = useLocation();
+  // The browser keeps the scroll position, which on another screen can be below everything.
+  useLayoutEffect(() => {
+    document.documentElement.scrollTop = 0;
+  }, [pathname]);
+
   return (
     <div className={styles.shell}>
       <header className={styles.header}>

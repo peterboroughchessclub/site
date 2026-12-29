@@ -9,8 +9,10 @@ import {
   formOf,
   lineCount,
   moveNumber,
+  rowsOfBlocks,
   UNIT_SQUARE,
   type Point,
+  type Quad,
 } from '../../src/core/scoresheet/layout';
 import { applyTransform, fitTransform } from '../../src/core/scoresheet/perspective';
 import { flatNode, flatSize, snapGrid } from '../../src/core/scoresheet/snap-grid';
@@ -209,5 +211,22 @@ describe('ink', () => {
   it('copes with sheets that are entirely blank or entirely full', () => {
     expect(inkThreshold([240, 245, 250])).toBeLessThan(240);
     expect(inkThreshold([40, 50, 60])).toBeGreaterThan(60);
+  });
+});
+
+describe('rowsOfBlocks', () => {
+  const block = (left: number, height: number): Quad => [
+    { x: left, y: 0.1 },
+    { x: left + 0.2, y: 0.1 },
+    { x: left + 0.2, y: 0.1 + height },
+    { x: left, y: 0.1 + height },
+  ];
+
+  it('gives all blocks the same rows, also if the photo is taken at an angle', () => {
+    expect(rowsOfBlocks([block(0, 0.6), block(0.3, 0.57), block(0.6, 0.55)], 20)).toEqual([20, 20, 20]);
+  });
+
+  it('gives fewer rows to a block that is cut short', () => {
+    expect(rowsOfBlocks([block(0, 0.58), block(0.3, 0.58), block(0.6, 0.44)], 29)).toEqual([29, 29, 22]);
   });
 });

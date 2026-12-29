@@ -17,6 +17,8 @@ interface MovesSectionProps {
   shown: number;
   /** False while the grid is not in place, so that the cells mean nothing yet. */
   ready: boolean;
+  /** Whether to open the first move in doubt without being asked. */
+  startChecking: boolean;
   decisions: Decisions;
   onDecide: (decisions: Decisions) => void;
   /** Called for each new game, and when the user confirms some of its moves. */
@@ -54,6 +56,7 @@ export function MovesSection(props: MovesSectionProps) {
           sheets={sheets}
           found={found}
           known={decisions.known.length}
+          startChecking={props.startChecking}
           ended={decisions.ends.some((end) => end !== null)}
           busy={progress !== null}
           ignored={(decisions.castling ?? []).flatMap(({ sheet, cell, san }) => {
@@ -86,11 +89,16 @@ export function MovesSection(props: MovesSectionProps) {
   );
 }
 
+const STEPS: Record<Progress['step'], string> = {
+  reading: 'Reading the handwriting',
+  searching: 'Looking for the game that fits',
+  checking: 'Checking odd moves with Stockfish',
+};
+
 function ProgressLine({ progress: { step, done, total } }: { progress: Progress }) {
-  const label = step === 'reading' ? 'Reading the handwriting' : 'Looking for the game that fits';
   return (
     <label className={styles.progress}>
-      {label}
+      {STEPS[step]}
       <progress value={done} max={total} />
     </label>
   );

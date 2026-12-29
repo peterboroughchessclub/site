@@ -1,15 +1,16 @@
 /** From the cells of one or two sheets to the game they hold. Used beside the photo and on the board. */
+import { lookAgain } from '../../core/reconstruction/look-again';
 import { weighMoves } from '../../core/reconstruction/weigh-moves';
 import { PositionJudge } from '../../services/position-judge';
 import { readCells } from '../../services/recognition/read-cells';
-import { findGame } from '../../services/reconstruction/find-game';
-import type { FoundGame, SearchRequest } from '../../services/reconstruction/messages';
+import type { FoundGame } from '../../services/reconstruction/messages';
+import { openSearch, type OpenSearch } from '../../services/reconstruction/open-search';
 import type { MoveCell } from '../../services/scoresheet/pipeline';
 import { connectWorker } from '../../services/stockfish';
 import type { Decisions } from '../../services/storage';
 
 export interface Progress {
-  readonly step: 'reading' | 'searching';
+  readonly step: 'reading' | 'searching' | 'checking';
   readonly done: number;
   readonly total: number;
 }
@@ -54,8 +55,8 @@ export async function readGame(
   };
   await readAll(sheets, signal, report('reading'));
   signal.throwIfAborted();
-  const request = {
-    sheets: sheets.map((cells, sheet) => {
+  const search = openSearch(
+    sheets.map((cells, sheet) => {
       const end = ends[sheet] ?? cells.length;
       return {
         cells: cells.map(({ written }, index) => ({
@@ -66,34 +67,41 @@ export async function readGame(
         notation: notations[sheet] ?? null,
       };
     }),
-    known,
-  };
-  const first = await findGame(request, { signal, onProgress: report('searching') });
-  const found = await weigh(first, request, signal);
+    signal,
+  );
+  let found: FoundGame;
+  try {
+    found = await search.find(known, report('searching'));
+    found = await check(found, known.length, search, signal, report('checking'));
+  } finally {
+    search.close();
+  }
   signal.throwIfAborted();
   remember(sheets, decisions, found);
   return found;
 }
 
-/** Lets the engine weigh the open choices. Without it, the game is still a good one. */
-async function weigh(
+/** On a slow phone, an answer that is a little less good is better than a long wait. */
+const LONGEST_CHECK_MS = 30_000;
+/** The same after a correction, when someone is waiting to go on. */
+const LONGEST_CHECK_AGAIN_MS = 8_000;
+
+/** Lets the engine point at odd moves, and weigh the open choices. Without it, the game is still a good one. */
+async function check(
   found: FoundGame,
-  request: SearchRequest,
+  known: number,
+  search: OpenSearch,
   signal: AbortSignal,
+  onProgress: (done: number, total: number) => void,
 ): Promise<FoundGame> {
   const judge = new PositionJudge(connectWorker);
   const stop = () => judge.close();
   signal.addEventListener('abort', stop, { once: true });
-  const sheets = request.sheets.map((sheet, index) => ({
-    ...sheet,
-    notation: found.notations[index] ?? sheet.notation,
-  }));
   try {
-    return await weighMoves(found, {
-      known: request.known.length,
-      whiteShare: judge.whiteShare,
-      search: (known) => findGame({ sheets, known }, { signal, onProgress: () => undefined }),
-    });
+    const judging = { known, whiteShare: judge.whiteShare, search: search.find, score: search.score };
+    const until = Date.now() + (known > 0 ? LONGEST_CHECK_AGAIN_MS : LONGEST_CHECK_MS);
+    const checked = await lookAgain(found, { ...judging, onProgress, isLate: () => Date.now() > until });
+    return await weighMoves(checked, judging);
   } catch (error) {
     if (!signal.aborted) console.error('The engine could not weigh the moves:', error);
     return found;

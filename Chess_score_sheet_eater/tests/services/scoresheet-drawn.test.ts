@@ -40,7 +40,7 @@ function place(form: Form, block: number, u: number, v: number, filled = 0.88): 
 type OpenCv = Awaited<ReturnType<typeof loadOpenCv>>;
 
 /** @param filled how much of its room each block takes; with 1 they make one table */
-function drawSheet(cv: OpenCv, form: Form, filled?: number): GrayImage {
+function drawSheet(cv: OpenCv, form: Form, filled?: number, hasDiagram = false): GrayImage {
   const bottom = bottomOf(form);
   const size = Math.min(0.7, 18 / bottom);
   const image = new cv.Mat(HEIGHT, WIDTH, cv.CV_8UC1, new cv.Scalar(225));
@@ -78,6 +78,22 @@ function drawSheet(cv: OpenCv, form: Form, filled?: number): GrayImage {
       for (const left of [own.white, own.black]) write('Nf3', block, (own.columns[left]?.at ?? 0) + 0.08, v);
     }
   });
+  if (hasDiagram) {
+    // An empty chessboard in the room below the last block, as on the form by Chess & Bridge.
+    const block = form.blocks.length - 1;
+    const top = lineCount(form.blocks[block] as BlockForm) - 1;
+    for (let square = 0; square < 64; square++) {
+      const [row, column] = [square >> 3, square % 8];
+      if ((row + column) % 2 === 0) continue;
+      const corner = (u: number, v: number) => {
+        const { x, y } = place(form, block, (column + u) / 8, (top + (row + v) * 0.86) / bottom, filled);
+        return [Math.round(x), Math.round(y)];
+      };
+      const points = cv.matFromArray(4, 1, cv.CV_32SC2, [corner(0, 0), corner(1, 0), corner(1, 1), corner(0, 1)].flat());
+      cv.fillConvexPoly(image, points, new cv.Scalar(120));
+      points.delete();
+    }
+  }
   const data = new Uint8Array(image.data);
   image.delete();
   // A shadow falling across the lower right, dark enough to defeat a single threshold.
@@ -173,13 +189,14 @@ describe.each([
   { name: 'four narrow blocks', blocks: [1, 2, 3, 4].map(() => block(15, {})), filled: 0.9 },
   { name: 'one table with everything', blocks: [1, 2, 3].map(() => block(25, {})), filled: 1 },
   { name: 'open sides and a short last block', blocks: [29, 29, 22].map((rows) => block(rows, OPEN)), filled: 0.8 },
+  { name: 'a chessboard below the last block', blocks: [29, 29, 22].map((rows) => block(rows, OPEN)), filled: 0.8, hasDiagram: true },
   { name: 'two tall blocks without numbers', blocks: [40, 40].map((rows) => block(rows, PLAIN)), filled: 0.85 },
   { name: 'a single block', blocks: [block(35, {})], filled: 0.6 },
-])('ScoresheetPipeline on an unknown form with $name', { timeout: 30_000 }, ({ blocks, filled }) => {
+])('ScoresheetPipeline on an unknown form with $name', { timeout: 30_000 }, ({ blocks, filled, hasDiagram }) => {
   it('works out the blocks, rows and columns', async () => {
     const pipeline = new ScoresheetPipeline(await loadOpenCv());
     const form = otherForm(blocks);
-    const { reading } = pipeline.open(drawSheet(await loadOpenCv(), form, filled));
+    const { reading } = pipeline.open(drawSheet(await loadOpenCv(), form, filled, hasDiagram));
     pipeline.close();
 
     expect(reading.detected).toBe(true);

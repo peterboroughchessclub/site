@@ -157,8 +157,8 @@ function Scan({ gameId, saved, first, onPhoto, onSave, onNew, onDiscard }: ScanP
   const navigate = useNavigate();
   // The other player's sheet should have the same names.
   const names = useNameReading(sheets[0]?.photo, sheets[0]?.reading.names ?? null);
-  /** Set once the user works on this screen: being taken to the board would be in the way. */
-  const stay = useRef(false);
+  /** Set once the user works on something else here: being taken to a move or the board would be in the way. */
+  const [isAtWork, setIsAtWork] = useState(sharing);
 
   useEffect(() => {
     // Without sheets, the photos are still being opened, or could not be.
@@ -168,19 +168,24 @@ function Scan({ gameId, saved, first, onPhoto, onSave, onNew, onDiscard }: ScanP
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gameId, decisions, sheets]);
 
-  /** Puts the game on the board, and saves it. A new photo also takes the user there. */
+  /**
+   * Puts the game on the board, and saves it. Moves in doubt are checked here first. Without any, or once the last one
+   * has been checked, the board comes by itself.
+   */
   function deliver(found: FoundGame, used: Decisions) {
+    const doubts = doubtfulMoves(found.moves, used.known.length);
     dispatch({
       type: 'scanRead',
       id: gameId,
       game: gameFromMoves(found.moves.map(({ san }) => san)),
-      doubts: doubtfulMoves(found.moves, used.known.length),
+      doubts,
     });
     // After the moves, so that a phone does not hold two models in its memory at once.
     names.readOnce();
     const next = { ...used, delivered: true };
     setDecisions(next);
-    if (used.delivered || stay.current) return;
+    const isNews = !used.delivered || used.known !== decisions.known;
+    if (doubts.length > 0 || isAtWork || !isNews) return;
     // Leaving this screen comes before its effects, so this cannot wait for the one above.
     onSave({ gameId, decisions: next, sheets: sheets.map(({ photo, grid }) => ({ photo, grid })) });
     void navigate('/board');
@@ -188,7 +193,7 @@ function Scan({ gameId, saved, first, onPhoto, onSave, onNew, onDiscard }: ScanP
 
   /** The cells of one sheet are about to change, but the confirmed moves stay right. */
   function handleGridChange(index: number, isOtherForm: boolean) {
-    stay.current = true;
+    setIsAtWork(true);
     setDecisions((before) => ({
       ...before,
       delivered: false,
@@ -199,7 +204,7 @@ function Scan({ gameId, saved, first, onPhoto, onSave, onNew, onDiscard }: ScanP
   }
 
   function handleSecond(photo: File) {
-    stay.current = false;
+    setIsAtWork(false);
     setDecisions({
       ...decisions,
       delivered: false,
@@ -211,7 +216,7 @@ function Scan({ gameId, saved, first, onPhoto, onSave, onNew, onDiscard }: ScanP
   }
 
   function handleRemove(removed: Sheet, index: number) {
-    stay.current = true;
+    setIsAtWork(true);
     setDecisions({
       ...decisions,
       delivered: false,
@@ -281,9 +286,7 @@ function Scan({ gameId, saved, first, onPhoto, onSave, onNew, onDiscard }: ScanP
                 form={sheet.reading.form}
                 blocks={sheet.reading.blocks}
                 startAdjusting={!sheet.reading.detected}
-                onStart={() => {
-                  stay.current = true;
-                }}
+                onStart={() => setIsAtWork(true)}
                 onAdjust={(form, corners) => {
                   handleGridChange(shown, hasOtherCells(sheet.reading.form, formOf(form)));
                   adjust(sheet, form, corners);
@@ -329,6 +332,7 @@ function Scan({ gameId, saved, first, onPhoto, onSave, onNew, onDiscard }: ScanP
                   sheets={sheets.map(({ reading }) => reading.cells)}
                   shown={shown}
                   ready={sheets.every(({ reading }) => reading.detected)}
+                  startChecking={!isAtWork}
                   decisions={decisions}
                   onDecide={setDecisions}
                   onFound={deliver}
@@ -344,7 +348,7 @@ function Scan({ gameId, saved, first, onPhoto, onSave, onNew, onDiscard }: ScanP
                       doubts={found ? doubtfulMoves(found.moves, decisions.known.length).length : 0}
                       open={sharing}
                       onOpen={(open) => {
-                        stay.current = true;
+                        setIsAtWork(true);
                         setSharing(open);
                       }}
                       arrivingRef={arrivingRef}
