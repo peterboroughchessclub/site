@@ -19,6 +19,8 @@
     "9": {"use": "train", "form": "three-by-20", "writer": null, "verified": null, "permission": null},
     "10": {"use": "train", "form": "three-by-20", "writer": null, "verified": null, "permission": null},
     "11": {"use": "test", "form": "other", "writer": "8463da5fe884bcc24293b726593fbbf5", "verified": "whoever sent it, 2026-12-31, and looked at on 2026-12-31", "permission": "own, to publish", "id": "1930a315917b5bf5d0009d0c3757f585"},
-    "12": {"use": "test", "form": "other", "writer": "8463da5fe884bcc24293b726593fbbf5", "verified": "whoever sent it, 2026-12-31, and looked at on 2026-12-31", "permission": "own, to publish", "id": "e05761a6f271ed16160a85852b31ed53"}
+    "12": {"use": "test", "form": "other", "writer": "8463da5fe884bcc24293b726593fbbf5", "verified": "whoever sent it, 2026-12-31, and looked at on 2026-12-31", "permission": "own, to publish", "id": "e05761a6f271ed16160a85852b31ed53"},
+    "13": {"use": "test", "form": "other", "writer": "4acf3ff75219e37f7ccb65f25a7a8eca", "verified": "whoever sent it, 2026-12-29, and looked at on 2026-12-31", "permission": "own, to publish", "id": "2f034b54e3bdc4afb3a605bd7c91aa5d"},
+    "14": {"use": "test", "form": "other", "writer": "friend-1", "verified": "whoever sent it, 2026-12-31, and looked at on 2026-12-31", "permission": "given, to publish", "id": "dead4ca7181b3bd975c6dea0c5cc2628"}
   }
 }

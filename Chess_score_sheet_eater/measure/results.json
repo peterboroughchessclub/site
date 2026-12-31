@@ -95,5 +95,28 @@
       "9",
       "10"
     ]
+  },
+  {
+    "date": "2026-12-31",
+    "change": "Rows counted right in photos taken at an angle, and two more test sheets",
+    "moves": 846,
+    "corrections": 29,
+    "corrections by sheet": {
+      "1": 0,
+      "2": 7,
+      "3": 0,
+      "4": 1,
+      "5": 0,
+      "6": 4,
+      "7": 5,
+      "11": 6,
+      "12": 2,
+      "13": 4,
+      "14": 0
+    },
+    "own sheets trained on": [
+      "9",
+      "10"
+    ]
   }
 ]
