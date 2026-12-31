@@ -2,6 +2,8 @@
  * Sends verified sheets to the upload service in `server`, and remembers them so that they
  * can be deleted there. Without VITE_SHEETS_URL there is no service, and nothing is sent.
  */
+import type { PlayerNames } from '../core/scoresheet/shared-sheet';
+
 const SERVICE = import.meta.env.VITE_SHEETS_URL as string | undefined;
 const SENT = 'shared-sheets';
 const WRITER = 'writer';
@@ -16,6 +18,10 @@ export interface SentSheet {
   readonly gameId: string;
   /** Which of the two players' sheets. */
   readonly sheet: number;
+  /** The moves that were sent, to see later whether they have changed. Missing for sheets sent before 2027. */
+  readonly moves?: string;
+  /** The names that were sent, if any. */
+  readonly names?: PlayerNames;
 }
 
 /** 32 random hexadecimal digits. Unlike `crypto.randomUUID`, it also works without https. */
@@ -43,7 +49,7 @@ export function sentSheets(): SentSheet[] {
 
 const keep = (sheets: readonly SentSheet[]) => localStorage.setItem(SENT, JSON.stringify(sheets));
 
-export async function sendSheet(sent: SentSheet, file: Blob): Promise<void> {
+async function sendSheet(sent: SentSheet, file: Blob): Promise<void> {
   // Remembered first: if the answer gets lost, the sheet may be there all the same.
   keep([...sentSheets().filter(({ id }) => id !== sent.id), sent]);
   const status = await call('PUT', sent, file);
@@ -58,6 +64,18 @@ export async function deleteSheet(sent: SentSheet): Promise<void> {
   const status = await call('DELETE', sent);
   if (status >= 400 && status !== 404) throw new Error(messageFor(status));
   forget(sent);
+}
+
+/**
+ * Sends a sheet again in place of the copies sent before. It goes first, so that nothing is lost if the
+ * connection fails in between. As a new sheet, it also replaces one that was collected already.
+ */
+export async function replaceSheet(before: readonly SentSheet[], sent: SentSheet, file: Blob): Promise<void> {
+  await sendSheet(sent, file);
+  for (const old of before) {
+    // Sent in an earlier try whose answer got lost.
+    if (old.id !== sent.id) await deleteSheet(old);
+  }
 }
 
 const forget = (sent: SentSheet) => keep(sentSheets().filter(({ id }) => id !== sent.id));

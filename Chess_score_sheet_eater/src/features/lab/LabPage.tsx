@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { messageOf } from '../../core/message-of';
 import { Button } from '../../components/Button';
 import { Notice } from '../../components/Notice';
 import type { ConnectEngine } from '../../services/engine-client';
@@ -57,7 +58,7 @@ export function LabPage() {
       const result = await runExperiment(connect, task, moveDot, abort.current.signal);
       setResults((previous) => ({ ...previous, [key]: result }));
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : String(failure));
+      setError(messageOf(failure));
     }
     setRunning(null);
   }

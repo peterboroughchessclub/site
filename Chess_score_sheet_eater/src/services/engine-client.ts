@@ -9,6 +9,7 @@
  * would be shown against the new position.
  */
 import { Chess } from 'chess.js';
+import { messageOf } from '../core/message-of';
 import { forWhite } from '../core/engine/evaluation';
 import { parseUciLine, type Score, type SearchInfo } from '../core/engine/uci';
 
@@ -129,7 +130,7 @@ export class EngineClient {
         },
       });
     } catch (error) {
-      this.fail(error instanceof Error ? error.message : String(error));
+      this.fail(messageOf(error));
       return;
     }
     this.transport = transport;

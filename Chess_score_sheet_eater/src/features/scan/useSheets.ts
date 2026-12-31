@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { messageOf } from '../../core/message-of';
 import { choiceOf, type FormChoice, type Quad } from '../../core/scoresheet/layout';
 import type { SheetReading } from '../../services/scoresheet/pipeline';
 import { SheetReader } from '../../services/scoresheet/sheet-reader';
@@ -52,7 +53,7 @@ export function useSheets(saved: readonly SavedSheet[]) {
       setError(null);
     } catch (failure) {
       if (request !== newest.current) return;
-      setError(failure instanceof Error ? failure.message : String(failure));
+      setError(messageOf(failure));
     }
     setBusy(false);
   }

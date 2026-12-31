@@ -5,7 +5,7 @@
 import type { GrayImage } from '../../core/scoresheet/image';
 import type { ReadReply, ReadRequest } from './messages';
 
-export interface ReadOptions {
+interface ReadOptions {
   readonly signal: AbortSignal;
   readonly onProgress: (done: number, total: number) => void;
 }

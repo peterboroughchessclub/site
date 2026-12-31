@@ -5,7 +5,7 @@ import { describeSheet, packSheet, sharedArea, unpackSheet } from '../../src/cor
 const [form] = FORMS;
 const id = '0123456789abcdef0123456789abcdef';
 
-function description(writer: string | null = id) {
+function description(writer: string | null = id, names: { white: string; black: string } | null = null) {
   const move = (san: string, cell: number | null, matchesInk = true) => ({
     san,
     cells: [cell],
@@ -28,6 +28,7 @@ function description(writer: string | null = id) {
       { number: 1, side: 'black' },
     ],
     writer,
+    names,
   });
 }
 
@@ -43,6 +44,14 @@ describe('a verified sheet', () => {
 
   it('comes out of the file as it went in', async () => {
     expect(unpackSheet(await pack(description()))).toEqual({ sheet: description(), photo: jpeg });
+  });
+
+  it('has names only if they were allowed', async () => {
+    expect(description()).not.toHaveProperty('names');
+    const named = description(id, { white: 'Zoë "Z" O’Neil', black: '' });
+    expect(unpackSheet(await pack(named))?.sheet.names).toEqual({ white: 'Zoë "Z" O’Neil', black: '' });
+    const wrong = ['Anna', { white: 'Anna' }, { white: '', black: '' }, { white: 'a\nb', black: '' }, { white: '<b>', black: '' }];
+    for (const names of wrong) expect(unpackSheet(await pack({ ...named, names }))).toBeNull();
   });
 
   it('keeps nothing that does not belong, and refuses what does not fit', async () => {

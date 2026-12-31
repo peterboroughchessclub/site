@@ -1,4 +1,5 @@
 /** Runs the search for the most likely game, which takes seconds, on its own thread. */
+import { messageOf } from '../core/message-of';
 import { createGame } from '../core/chess/game';
 import { parseFen } from '../core/chess/position';
 import { inkReading } from '../core/recognition/ink-reading';
@@ -40,6 +41,14 @@ self.onmessage = ({ data }: MessageEvent<SearchRequest>) => {
       reply({ type: 'scored', tried: search.scoreBeginnings(data.beginnings) });
       return;
     }
+    if (data.type === 'clashes') {
+      reply({ type: 'clashed', clashes: search.clashes(data.game) });
+      return;
+    }
+    if (data.type === 'rows') {
+      reply({ type: 'rowsTried', rows: search.forgottenRows(data.game, data.ply, data.trouble) });
+      return;
+    }
     const found = search.reconstruct({
       known: data.known,
       onProgress: (done, total) => reply({ type: 'progress', done, total }),
@@ -47,6 +56,6 @@ self.onmessage = ({ data }: MessageEvent<SearchRequest>) => {
     reply({ type: 'found', game: { ...found, notations } });
   } catch (error) {
     console.error('Reconstruction worker error:', error);
-    reply({ type: 'failed', error: error instanceof Error ? error.message : String(error) });
+    reply({ type: 'failed', error: messageOf(error) });
   }
 };

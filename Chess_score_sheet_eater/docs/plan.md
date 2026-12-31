@@ -383,6 +383,33 @@ was read as another move.
 - **The board seemed empty** because hidden words of later rows made the page longer than what is on it.
 - People leave out more than expected: `g3(h)` or `e5` for a pawn capture, and once a whole move.
 
+### Afterwards: forgotten rows, and updating a shared sheet
+A sheet came in on which one row, a move by each side, was never written down. A later move was clear, but illegal.
+
+- **The app now looks for such rows** ([architecture.md](architecture.md) says how). It can show that something is missing and roughly
+  where, but the moves are not on the paper. So they are a proposal, and always have to be checked.
+- **A shared sheet can be updated** after a correction, and has the names only if someone ticks that everyone named agreed.
+- **Captures that name the piece taken**, such as `BxB` and `NxP`, are read between moves in the usual notation. On 1,500 made-up ones, from
+  letters by writers the model never saw, it read 91% entirely right. But the P in them was drawn, so real sheets have to show how well
+  that letter is read.
+- **Rows taken out on purpose** (`measure/forgotten-*.measure.ts`): 9 of 32 were noticed near the right place. A row whose absence leaves all later
+  moves legal cannot be noticed, and on difficult sheets misread cells hide it. On six of the seven whole sheets no row was made up; on sheet 2, one was.
+  Corrections on the seven sheets: 23, from 21, which is within what the engine varies. For the nine pairs: 3, from 4.
+
+### Afterwards: three clear steps
+New users did not find their way from the photo to checking and sending. Checking is now on the board itself, with the handwriting in the
+list of moves; the photo and its grid have a screen of their own; and a line with three steps, photo, check and send, shows where you
+are and what comes next. Grid and handwriting can both be hidden.
+
+### Afterwards: faster again, with the same answers
+On two real sheets every move and probability stayed exactly the same, and on five every cell.
+
+- **Spellings share their beginnings.** `Nf3` and `Nfd2` start with the same two letters, so the sum for those is worked out once
+  (`spellingChances`). Trying other moves for one place became up to five times as fast.
+- **The search leaves out what can no longer win**: ink only ever lowers a score, so a game that is too far behind is not continued.
+- **The grid is lined up with plain loops** over the pixels: a fifth to a third less time for most photos.
+- What remains is mostly OpenCV and the handwriting model, which are WebAssembly already, and the rules of chess.
+
 ### Not built
 - Marking blunders and critical moments across a whole game, and side variations. Stockfish analyses one
   position at a time.

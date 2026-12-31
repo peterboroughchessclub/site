@@ -82,10 +82,10 @@ survives re-renders without causing one, much like a plain variable in Vue's `se
   move that part into an effect event.
 - **Ref functions with a cleanup**, in `GridOverlay.tsx`. A `ref` can be a function that runs when the element appears,
   and returns another for when it goes. Vue's nearest match is a custom directive with `mounted` and `unmounted`.
-- **`key` to start afresh**, in `ScanPage.tsx`. "New scan" only changes a key, and React builds the whole screen again
+- **`key` to start afresh**, in `ScanWorkspace.tsx`. "New scan" only changes a key, and React builds the whole screen again
   with empty state. Vue's `:key` does the same.
 - **State lives where it must survive.** Your confirmed moves used to be in the moves section, which is rebuilt when a
-  sheet is added. They moved up to the scan screen, and come down as props.
+  sheet is added. Now one component above the photo, the board and the sending keeps them, and passes them down as props.
 
 ## Reading order
 

@@ -19,7 +19,7 @@ import {
 import { applyTransform, fitTransform } from './perspective';
 
 /** Black and white pictures of one size, 0 or 255. */
-export interface LinePictures {
+interface LinePictures {
   readonly width: number;
   readonly height: number;
   /** Only long horizontal strokes, and only long vertical ones. */
@@ -29,7 +29,7 @@ export interface LinePictures {
   readonly ink: Uint8Array;
 }
 
-export interface FoundForm {
+interface FoundForm {
   readonly form: Form;
   /** Around the moves of each block, in pixels. */
   readonly corners: readonly Quad[];

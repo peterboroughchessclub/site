@@ -1,26 +1,48 @@
-import { useEffect } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { useSession, useSessionDispatch } from '../../app/session-context';
 import { Button } from '../../components/Button';
 import { Icon } from '../../components/Icon';
 import { Notice } from '../../components/Notice';
-import { fenAtPly, moveRows, positionStatus, type PositionStatus } from '../../core/chess/game';
+import { GrayCanvas } from '../../components/GrayCanvas';
+import { fenAtPly, moveRows, positionStatus, type PlayedMove, type PositionStatus } from '../../core/chess/game';
 import type { Score } from '../../core/engine/uci';
+import type { GrayImage } from '../../core/scoresheet/image';
+import type { Players } from '../../services/names/messages';
 import { EnginePanel } from '../analysis/EnginePanel';
 import { EvalBar } from '../analysis/EvalBar';
 import { useEngineSettings } from '../analysis/engine-settings';
 import { useEngine } from '../analysis/useEngine';
 import { PlayerName } from '../players/PlayerName';
-import { useRestOfScan } from '../scan/useRestOfScan';
 import styles from './BoardPage.module.css';
 import { ChessBoard } from './ChessBoard';
 import { MoveEntry } from './MoveEntry';
 import { MoveList } from './MoveList';
-import { ScanNotice } from './ScanNotice';
 
-export function BoardPage() {
-  const { id, game, ply, orientation, doubts, replaced, isCut } = useSession();
+/** What a game that was read from a photo adds to the board. */
+interface ScanParts {
+  /** Above the board. */
+  top: ReactNode;
+  /** Beside the board, above the moves: what to do now. */
+  panel: ReactNode;
+  /** Below the moves. */
+  below: ReactNode;
+  listHeader: ReactNode;
+  nameImages: Players<GrayImage> | null;
+  /** A move to point out, instead of the engine's. */
+  arrow: string | undefined;
+  /** The move to mark in the list, counted from 1. */
+  currentPly: number;
+  cropsOf: ((index: number) => readonly GrayImage[] | null) | null;
+  noteOf: (index: number) => string | null;
+  onMove: (move: PlayedMove) => void;
+  /** Null while the moves are only there to look at. */
+  onSelect: ((ply: number) => void) | null;
+  onUndo: (() => void) | null;
+}
+
+export function BoardPage({ scan }: { scan?: ScanParts }) {
+  const { game, ply, orientation, doubts, replaced, isCut } = useSession();
   const dispatch = useSessionDispatch();
-  const rest = useRestOfScan();
 
   // Everything below is derived from the session on each render, not stored.
   const fen = fenAtPly(game, ply);
@@ -30,6 +52,20 @@ export function BoardPage() {
   const [settings, changeSettings] = useEngineSettings();
   const engine = useEngine(fen, settings);
   const bestLine = engine.analysis?.lines[0];
+  const playMove = scan?.onMove ?? ((move: PlayedMove) => dispatch({ type: 'movePlayed', move }));
+  const undo = scan ? scan.onUndo : () => dispatch({ type: 'replacementUndone' });
+  const goTo = scan?.onSelect ?? ((target: number) => dispatch({ type: 'wentToPly', ply: target }));
+  const player = (color: 'White' | 'Black') => (
+    <div className={styles.player}>
+      <PlayerName color={color} />
+      {scan?.nameImages && (
+        <GrayCanvas
+          image={color === 'White' ? scan.nameImages.white : scan.nameImages.black}
+          label={`${color}'s name on the sheet`}
+        />
+      )}
+    </div>
+  );
   const players = orientation === 'white' ? (['Black', 'White'] as const) : (['White', 'Black'] as const);
 
   useEffect(() => {
@@ -48,11 +84,12 @@ export function BoardPage() {
   }, [dispatch]);
 
   return (
-    <div className={styles.page}>
+    <div className={`${styles.page} ${scan ? styles.scanned : ''}`}>
       <h1 className="visually-hidden">Board</h1>
+      {scan && <div className={styles.top}>{scan.top}</div>}
 
       <section className={styles.boardColumn} aria-label="Chessboard">
-        <PlayerName color={players[0]} />
+        {player(players[0])}
         <div className={styles.boardRow}>
           {settings.enabled && (
             <EvalBar score={bestLine?.score ?? finalScore(status)} orientation={orientation} />
@@ -61,11 +98,11 @@ export function BoardPage() {
             fen={fen}
             orientation={orientation}
             lastMove={game.moves[ply - 1]}
-            suggestion={bestLine?.pv[0]}
-            onMove={(move) => dispatch({ type: 'movePlayed', move })}
+            suggestion={scan?.arrow ?? bestLine?.pv[0]}
+            onMove={playMove}
           />
         </div>
-        <PlayerName color={players[1]} />
+        {player(players[1])}
       </section>
 
       <section className={styles.sheetColumn} aria-label="Moves">
@@ -74,27 +111,17 @@ export function BoardPage() {
           {atEnd && game.result !== '*' && <strong>{game.result.replace('1/2-1/2', '½–½')}</strong>}
         </p>
 
-        {rest.state === 'none' && (
-          <ScanNotice gameId={id} doubts={doubts.length} moves={game.moves.length} />
-        )}
-        {rest.state === 'reading' && <Notice>Reading the later moves from your photo again.</Notice>}
-        {rest.state === 'failed' && (
-          <Notice tone="error">
-            The later moves could not be read from your photo again.
-            <Button onClick={rest.retry}>Try again</Button>
-          </Notice>
-        )}
+        {scan && <div className={styles.panel}>{scan.panel}</div>}
 
-        {replaced && (
+        {replaced && undo && (
           <Notice>
             {isCut
-              ? 'Your move replaced the rest of the game.'
+              ? scan
+                ? 'You changed a move, so the later ones are read again.'
+                : 'Your move replaced the rest of the game.'
               : 'You changed a move, so the later ones were read again. The moves before it count as checked.'}
             <Button
-              onClick={() => {
-                dispatch({ type: 'replacementUndone' });
-                rest.undo();
-              }}
+              onClick={undo}
             >
               Undo
             </Button>
@@ -108,11 +135,15 @@ export function BoardPage() {
           onChange={changeSettings}
         />
 
+        {scan?.listHeader}
+
         <MoveList
           rows={moveRows(game)}
-          currentPly={ply}
+          currentPly={scan?.currentPly ?? ply}
           doubts={doubts}
-          onSelect={(target) => dispatch({ type: 'wentToPly', ply: target })}
+          onSelect={goTo}
+          cropsOf={scan?.cropsOf ?? null}
+          {...(scan ? { noteOf: scan.noteOf } : {})}
         />
 
         <div className={styles.controls}>
@@ -149,7 +180,8 @@ export function BoardPage() {
           </Button>
         </div>
 
-        <MoveEntry fen={fen} onMove={(move) => dispatch({ type: 'movePlayed', move })} />
+        <MoveEntry fen={fen} onMove={playMove} />
+        {scan?.below}
       </section>
     </div>
   );

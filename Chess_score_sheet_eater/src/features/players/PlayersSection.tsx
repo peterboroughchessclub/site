@@ -19,6 +19,9 @@ export function PlayersSection({ images, status, onRead }: PlayersSectionProps) 
   return (
     <section className={styles.section}>
       <h2>Players</h2>
+      <p className={styles.status}>
+        Type or correct the names here. They go on your board and in your PGN. They stay on this device unless you share them with the sheet.
+      </p>
       <div className={styles.players}>
         {(['White', 'Black'] as const).map((color) => (
           <div key={color} className={styles.player}>
@@ -41,8 +44,7 @@ export function PlayersSection({ images, status, onRead }: PlayersSectionProps) 
           )}
         </p>
       )}
-      {images && !canReadNames && <p className={styles.status}>Type the names as they are on the sheet.</p>}
-      {!images && <p className={styles.status}>The names could not be found on this form, so type them here.</p>}
+      {!images && <p className={styles.status}>The names could not be found on this form.</p>}
     </section>
   );
 }

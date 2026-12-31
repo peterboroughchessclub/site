@@ -1,4 +1,4 @@
-import type { Beginning } from '../../core/reconstruction/reconstruct';
+import type { Beginning, Clash, ForgottenRows, ReconstructedMove } from '../../core/reconstruction/reconstruct';
 import type { FoundGame, ReadSheet, SearchReply, SearchRequest } from './messages';
 
 /** Answers questions about the same sheets, one at a time. */
@@ -7,6 +7,14 @@ export interface OpenSearch {
   readonly find: (known: readonly string[], onProgress?: (done: number, total: number) => void) => Promise<FoundGame>;
   /** See `GameSearch.scoreBeginnings`. */
   readonly score: (beginnings: readonly (readonly string[])[]) => Promise<readonly Beginning[]>;
+  /** See `GameSearch.clashes`. */
+  readonly clashes: (game: { readonly moves: readonly ReconstructedMove[] }) => Promise<readonly Clash[]>;
+  /** See `GameSearch.forgottenRows`. */
+  readonly rows: (
+    game: { readonly moves: readonly ReconstructedMove[] },
+    ply: number,
+    trouble: number,
+  ) => Promise<ForgottenRows>;
   readonly close: () => void;
 }
 
@@ -60,6 +68,10 @@ export function openSearch(sheets: readonly ReadSheet[], signal: AbortSignal): O
       }),
     score: (beginnings) =>
       ask({ type: 'score', beginnings }, (reply) => (reply.type === 'scored' ? reply.tried : undefined)),
+    clashes: ({ moves }) =>
+      ask({ type: 'clashes', game: { moves } }, (reply) => (reply.type === 'clashed' ? reply.clashes : undefined)),
+    rows: ({ moves }, ply, trouble) =>
+      ask({ type: 'rows', game: { moves }, ply, trouble }, (reply) => (reply.type === 'rowsTried' ? reply.rows : undefined)),
     close,
   };
 }

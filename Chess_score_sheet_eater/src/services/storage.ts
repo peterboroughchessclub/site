@@ -10,6 +10,7 @@ import type { PlayerColor } from '../core/chess/session';
 import type { Notation } from '../core/recognition/notation';
 import type { CastlingSan } from '../core/recognition/reading';
 import type { FormChoice, Quad } from '../core/scoresheet/layout';
+import type { FoundGame } from './reconstruction/messages';
 
 export interface SavedGame {
   readonly id: string;
@@ -36,7 +37,7 @@ export interface Castling {
   readonly san: CastlingSan;
 }
 
-/** The user's decisions about the moves. Everything else can be worked out again. */
+/** The user's decisions about the moves. */
 export interface Decisions {
   /** Whether the game that was found has been put on the board. */
   readonly delivered: boolean;
@@ -51,16 +52,16 @@ export interface Decisions {
 }
 
 /**
- * The photos and the decisions, not the cells or the scores: those are far larger, and a
- * later version of the app may read them better.
+ * The photos, the decisions and the game that was found, but not the cells or the scores: those are far larger,
+ * and quickly made again.
  */
 export interface SavedScan {
   /** The game it becomes, so that opening it twice does not make two. */
   readonly gameId: string;
   readonly sheets: readonly SavedSheet[];
   readonly decisions: Decisions;
-  /** The decisions before the last change on the board, in case that is undone. */
-  readonly previous?: Decisions;
+  /** The game as it was read, once it is on the board. Missing in scans saved by earlier versions. */
+  readonly found?: FoundGame;
 }
 
 export interface Store {

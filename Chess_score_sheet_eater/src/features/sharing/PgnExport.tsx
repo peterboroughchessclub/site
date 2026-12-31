@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useSession, useSessionDispatch } from '../../app/session-context';
 import { Button } from '../../components/Button';
 import { Notice } from '../../components/Notice';
-import type { GameResult } from '../../core/chess/game';
+import { tagOf, type GameResult } from '../../core/chess/game';
 import { exportPgn } from '../../core/chess/pgn';
 import { downloadText } from './download';
 import styles from './PgnPage.module.css';
@@ -53,7 +53,7 @@ export function PgnExport() {
             <input
               id={`tag-${tag}`}
               autoComplete="off"
-              value={game.tags[tag] === '?' ? '' : (game.tags[tag] ?? '')}
+              value={tagOf(game, tag)}
               // PGN writes an unknown value as "?".
               onChange={(event) =>
                 dispatch({ type: 'tagChanged', tag, value: event.target.value || '?' })

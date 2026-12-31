@@ -7,7 +7,7 @@
  */
 
 /** The cell on each sheet, or null where that sheet has none for this move. */
-export type CellPair = readonly [number | null, number | null];
+type CellPair = readonly [number | null, number | null];
 
 const SAME = 2;
 const DIFFERENT = 0;

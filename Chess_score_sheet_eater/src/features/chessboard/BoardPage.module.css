@@ -55,7 +55,71 @@
   padding-inline: 0;
 }
 
+.player {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.player > :first-child {
+  flex: 1;
+}
+
+.player canvas {
+  flex: none;
+  max-width: 45%;
+  max-height: 2rem;
+}
+
+/* With the questions and the handwriting there is more than fits beside the board, so the board stays in sight. */
+.scanned {
+  --board-size: min(100%, 100dvh - 15rem);
+  grid-template-columns: minmax(0, 1fr) minmax(20rem, 26rem);
+  gap: 1.25rem 2rem;
+}
+
+.panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+}
+
+.top {
+  grid-column: 1 / -1;
+}
+
+.scanned .boardColumn {
+  position: sticky;
+  top: 1rem;
+  align-self: start;
+}
+
+.scanned .sheetColumn {
+  height: auto;
+  min-height: 0;
+}
+
+.scanned .sheetColumn > :global(div:has(table)) {
+  flex: none;
+  max-height: 32rem;
+}
+
 @media (max-width: 52rem) {
+  .scanned {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+  }
+
+  .scanned .boardColumn {
+    position: static;
+  }
+
+  /* What to do now comes right under the board, before anything else. */
+  .panel {
+    order: -2;
+  }
+
   .page {
     --board-size: min(100%, 34rem);
     grid-template-columns: minmax(0, 1fr);

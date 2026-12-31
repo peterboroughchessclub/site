@@ -4,14 +4,19 @@
   gap: 0.75rem;
 }
 
-.section {
-  margin-top: 1.5rem;
-  padding-top: 1rem;
-  border-top: 1px solid var(--line);
-  /* Below the menu, for whoever comes here from the board. */
-  scroll-margin-top: 1rem;
+.page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.25rem;
+  max-width: 48rem;
 }
 
+.after {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.after h2,
 .section h2 {
   margin: 0;
 }

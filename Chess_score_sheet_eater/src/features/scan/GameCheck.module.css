@@ -1,0 +1,94 @@
+.actions,
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.hint {
+  color: var(--text-muted);
+  font-size: 0.875rem;
+}
+
+.progress {
+  display: grid;
+  gap: 0.25rem;
+  margin-block: 0.5rem;
+}
+
+.progress progress {
+  width: 100%;
+  accent-color: var(--ink);
+}
+
+.bar {
+  justify-content: space-between;
+}
+
+.bar label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+}
+
+.bar select {
+  width: auto;
+}
+
+.crop {
+  display: block;
+  width: 100%;
+  border-radius: 2px;
+}
+
+.next,
+.check {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.625rem;
+  padding: 0.75rem;
+  background: var(--surface);
+  border: 1px solid var(--ink);
+  border-radius: var(--radius);
+}
+
+.checkTitle {
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+.unusedTitle {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.unused {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr));
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.unused figure {
+  margin: 0;
+}
+
+.unused figcaption {
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+}
+
+.evidenceCrop {
+  margin: 0;
+}
+
+.evidenceCrop figcaption {
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+}
+
+.evidenceCrop .crop {
+  max-width: 15rem;
+}

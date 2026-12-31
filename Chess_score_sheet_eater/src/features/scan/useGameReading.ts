@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { messageOf } from '../../core/message-of';
 import { gameFromMoves } from '../../core/chess/game';
 import type { Notation } from '../../core/recognition/notation';
 import type { CastlingSan } from '../../core/recognition/reading';
@@ -9,71 +10,114 @@ import { readGame, recall, remember, type Cells, type Progress } from './read-ga
 
 const STARTING: Progress = { step: 'searching', done: 0, total: 1 };
 
+/** Why there is a game: the photo was read, a move was changed, or moves were only confirmed. */
+export type News = 'read' | 'corrected' | 'checked';
+
 interface ReadingOptions {
-  /** Whether to start at once. */
+  /** Changes whenever the cells do, which starts all of this afresh. */
+  readonly key: string;
+  /** Whether there are cells to read. */
   readonly ready: boolean;
+  /** The game as it was read before, if that still holds. */
+  readonly saved: FoundGame | null;
+  /** The moves on the board, and whether the later ones were cut off and have to be read again. */
+  readonly onBoard: readonly string[];
+  readonly isCut: boolean;
   /** These belong to the caller, who keeps them when the sheets change. */
   readonly decisions: Decisions;
   readonly onDecide: (decisions: Decisions) => void;
-  readonly onFound: (found: FoundGame, decisions: Decisions) => void;
+  readonly onFound: (found: FoundGame, decisions: Decisions, news: News) => void;
 }
 
-export function useGameReading(
-  sheets: readonly Cells[],
-  { ready, decisions, onDecide, onFound }: ReadingOptions,
-) {
-  const [found, setFound] = useState(() => recall(sheets, decisions));
-  const [progress, setProgress] = useState<Progress | null>(ready && !found ? STARTING : null);
-  const [error, setError] = useState<string | null>(null);
-  const running = useRef<AbortController | null>(null);
+interface State {
+  readonly key: string;
+  readonly found: FoundGame | null;
+  readonly progress: Progress | null;
+  readonly error: string | null;
+}
 
-  /** @param isNews whether to tell the caller, and not only show the result here */
-  async function search(using: Decisions, isNews: boolean) {
+/** Reads the game that some cells hold, without being asked, and again after each correction. */
+export function useGameReading(sheets: readonly Cells[], options: ReadingOptions) {
+  const { key, ready, saved, onBoard, isCut, decisions, onDecide, onFound } = options;
+  const fresh = (): State => {
+    const found = recall(sheets, decisions) ?? (decisions.delivered ? saved : null);
+    return { key, found, progress: ready && !found ? STARTING : null, error: null };
+  };
+  const [state, setState] = useState(fresh);
+  // Set while rendering, so that nobody sees the game of the old cells beside the new ones.
+  if (state.key !== key) setState(fresh());
+  const { found, progress, error } = state;
+  const update = (change: Partial<State>) =>
+    setState((before) => (before.key === key ? { ...before, ...change } : before));
+  const running = useRef<AbortController | null>(null);
+  /** For trying again. */
+  const lastNews = useRef<News>('read');
+
+  /** @param news what to tell the caller, or null to only show the result here */
+  async function search(using: Decisions, news: News | null) {
     running.current?.abort();
     const { signal } = (running.current = new AbortController());
+    if (news) lastNews.current = news;
+    update({ progress: STARTING, error: null });
     try {
-      const game = await readGame(sheets, using, signal, setProgress);
-      setFound(game);
-      setError(null);
-      if (isNews) onFound(game, { ...using, notations: game.notations });
+      let game = await readGame(sheets, using, signal, (next) => update({ progress: next }));
+      const isOther = game.moves.map(({ san }) => san).join() !== onBoard.join();
+      // A newer version of the app may read an old photo differently. The board stays as it was left.
+      if (!news && isOther) game = await readGame(sheets, { ...using, known: onBoard }, signal);
+      update({ found: game, progress: null });
+      if (news) onFound(game, { ...using, notations: game.notations }, news);
     } catch (failure) {
       if (signal.aborted) return;
-      setError(failure instanceof Error ? failure.message : String(failure));
+      console.error('The game could not be read:', failure);
+      update({ progress: null, error: messageOf(failure) });
     }
-    setProgress(null);
   }
 
   // An effect event sees the latest props and state without making the effect run again.
   const resume = useEffectEvent(() => {
     if (!ready) return;
-    if (!found) void search(decisions, !decisions.delivered);
-    else if (!decisions.delivered) onFound(found, { ...decisions, notations: found.notations });
+    if (!decisions.delivered) {
+      if (found) onFound(found, { ...decisions, notations: found.notations }, 'read');
+      else void search(decisions, 'read');
+    } else if (isCut) {
+      const next = { ...decisions, known: onBoard };
+      onDecide(next);
+      void search(next, 'corrected');
+    } else if (!found) {
+      void search(decisions, null);
+    }
   });
   useEffect(() => {
-    resume();
-    return () => running.current?.abort();
-  }, []);
+    let left = false;
+    // Not at once: it may change what was just shown.
+    queueMicrotask(() => {
+      if (!left) resume();
+    });
+    return () => {
+      left = true;
+      running.current?.abort();
+    };
+  }, [key]);
 
   /** Notations that were found stay as they are, so that they are not searched for again. */
   const current = { ...decisions, notations: found?.notations ?? decisions.notations };
-  function decide(change: Partial<Decisions>) {
+  function decide(change: Partial<Decisions>, news: News = 'read') {
     const next = { ...current, ...change };
     onDecide(next);
-    setProgress(STARTING);
-    void search(next, true);
+    void search(next, news);
   }
   /** What was said about castling in other cells than those of this move. */
   const castlingElsewhere = (ply: number) => {
     const cells = found?.moves[ply]?.cells ?? [];
     return decisions.castling?.filter(({ sheet, cell }) => cells[sheet] !== cell);
   };
-  const upTo = (ply: number) => found?.moves.slice(0, ply).map(({ san }) => san) ?? [];
+  const upTo = (ply: number) => onBoard.slice(0, ply);
 
   return {
     found,
     progress,
     error,
-    retry: () => decide({}),
+    retry: () => decide({}, lastNews.current),
     setNotation: (sheet: number, notation: Notation) =>
       decide({ notations: current.notations.map((own, index) => (index === sheet ? notation : own)) }),
     /** This move and all before it are right. Nothing changes, so nothing is searched. */
@@ -82,10 +126,18 @@ export function useGameReading(
       const next = { ...current, known: upTo(ply + 1) };
       remember(sheets, next, found);
       onDecide(next);
-      onFound(found, next);
+      onFound(found, next, 'checked');
     },
     /** All moves before this one are right, but this one should be `san`. */
-    correct: (ply: number, san: string) => decide({ known: [...upTo(ply), san], castling: castlingElsewhere(ply) }),
+    correct: (ply: number, san: string) =>
+      decide({ known: [...upTo(ply), san], castling: castlingElsewhere(ply) }, 'corrected'),
+    /** Goes back to how it was before a correction. */
+    restore: (before: { readonly decisions: Decisions; readonly found: FoundGame }) => {
+      running.current?.abort();
+      remember(sheets, before.decisions, before.found);
+      onDecide(before.decisions);
+      update({ found: before.found, progress: null, error: null });
+    },
     /**
      * This is castling, although it seems impossible here. So an earlier move must be wrong,
      * perhaps even one that was confirmed.
@@ -113,3 +165,4 @@ export function useGameReading(
   };
 }
 
+export type GameReading = ReturnType<typeof useGameReading>;

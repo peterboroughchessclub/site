@@ -1,6 +1,6 @@
 # Score sheet reader: privacy
 
-*Last changed: 29 December 2026*
+*Last changed: 31 December 2026*
 
 The score sheet reader turns a photo of a chess score sheet into a game. This page says what happens to your photo.
 
@@ -28,11 +28,14 @@ You can choose to press **Send it**. That helps the app to read more people's ha
 - the date, and whether you wrote the sheet or someone else did
 - if you wrote it, a random code that is the same for all sheets sent from your browser
 
-We do not ask for names. Please check that the picture shows none.
+- the players' names, only if you tick the box that says they agree
+
+Names are left out unless you tick that box, and the app works the same without them. Please check that the picture itself shows none.
 
 **What we use it for**
 
-To test and train the reader, with the permission of the person who wrote the sheet. You do not have to send anything, and
+To test and train the reader, with the permission of the person who wrote the sheet. Names are kept to show who played the game, not
+to train the reader. You do not have to send anything, and
 the app works the same if you do not.
 
 **Who can see it**
@@ -51,7 +54,8 @@ the app works the same if you do not.
 
 ## Changing your mind
 
-Open the game in the app, on the same device and browser, and press **Delete the shared copy**. If we have not collected the
+Open the game in the app, on the same device and browser, go to the last step, **Send**, and press **Delete the shared copy**. If you corrected a move or a name, or want the names taken out, press
+**Update the shared copy** instead: the new version is sent, and the old one is deleted in the same way. If we have not collected the
 sheet yet, it is gone at once. If we have, we remove it the next time we collect sheets, at least once a month. Only the sheet's
 random code stays in storage, so that we know not to use it.
 
@@ -62,7 +66,7 @@ picture. A reader that has already learned from a sheet cannot unlearn it, but w
 
 ## Adults only, for now
 
-Please send only sheets written by people aged 18 or over.
+Please send only sheets written by people aged 18 or over, and only the names of people aged 18 or over.
 
 ## Who is responsible
 

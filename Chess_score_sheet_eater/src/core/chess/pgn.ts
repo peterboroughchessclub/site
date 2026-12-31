@@ -1,4 +1,5 @@
 import { Chess, DEFAULT_POSITION } from 'chess.js';
+import { messageOf } from '../message-of';
 import type { Game, GameResult, PlayedMove } from './game';
 
 export type PgnImport =
@@ -19,7 +20,7 @@ export function importPgn(text: string): PgnImport {
   try {
     chess.loadPgn(first);
   } catch (error) {
-    const detail = error instanceof Error ? error.message : String(error);
+    const detail = messageOf(error);
     return { ok: false, error: `This PGN could not be read. ${detail}` };
   }
 

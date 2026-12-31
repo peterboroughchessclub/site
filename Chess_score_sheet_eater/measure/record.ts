@@ -12,7 +12,7 @@ export interface SheetRecord {
   readonly permission: string | null;
 }
 
-export type SheetRecords = Readonly<Record<string, SheetRecord>>;
+type SheetRecords = Readonly<Record<string, SheetRecord>>;
 
 export function readRecords(): SheetRecords {
   const { sheets } = JSON.parse(readFileSync('measure/sheets.json', 'utf8')) as { sheets: SheetRecords };

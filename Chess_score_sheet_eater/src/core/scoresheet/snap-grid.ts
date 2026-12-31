@@ -69,8 +69,8 @@ export function snapGrid(
   placed = false,
 ): SnappedGrid {
   const { width, height } = flatSize(form);
-  const across = (y: number, x: number) => horizontal[y * width + x] ?? 0;
-  const down = (x: number, y: number) => vertical[y * width + x] ?? 0;
+  const across: Rules = { pixels: horizontal, toNext: width, along: 1 };
+  const down: Rules = { pixels: vertical, toNext: 1, along: width };
   const right = width - MARGIN;
   const bottom = height - MARGIN;
 
@@ -146,7 +146,13 @@ interface Search {
   readonly to: number;
 }
 
-type Pixel = (position: number, along: number) => number;
+/** The pixels of rules in one direction. */
+interface Rules {
+  readonly pixels: Uint8Array;
+  /** From a pixel to the one beside it, across the rules, and to the next one along them. */
+  readonly toNext: number;
+  readonly along: number;
+}
 
 /**
  * Finds the best shift for each crossing down a column, considering all of them together.
@@ -174,13 +180,14 @@ function followLines(
       if (line === 0) return 0;
       let best = 0;
       let bestTotal = -Infinity;
-      shifts.forEach((before, index) => {
-        const total = (previous[index] ?? 0) - BEND_COST * (shift - before) ** 2;
+      for (let index = 0; index < shifts.length; index++) {
+        const bend = shift - (shifts[index] as number);
+        const total = (previous[index] as number) - BEND_COST * bend * bend;
         if (total > bestTotal) {
           bestTotal = total;
           best = index;
         }
-      });
+      }
       return best;
     });
     totals = shifts.map((shift, index) => {
@@ -208,31 +215,30 @@ function shiftsWithin(reach: number): number[] {
   return Array.from({ length: 2 * reach + 1 }, (_, index) => index - reach);
 }
 
-/** How much like a thin line each shifted position looks, from 0 to 1. */
-function contrastAt({ expected, from, to }: Search, pixel: Pixel, reach: number): number[] {
-  const known = new Map<number, number>();
-  const strengthAt = (position: number) => {
-    const before = known.get(position);
-    if (before !== undefined) return before;
+/** How far from a rule there should be none. */
+const BESIDE = 5;
+
+/**
+ * How much like a thin line each shifted position looks, from 0 to 1. This looks at millions of
+ * pixels for one photo, hence the plain loops.
+ */
+function contrastAt({ expected, from, to }: Search, { pixels, toNext, along }: Rules, reach: number): number[] {
+  const first = Math.round(expected) - reach - BESIDE;
+  const start = Math.round(from);
+  const strengths = Array.from({ length: 2 * (reach + BESIDE) + 1 }, (_, index) => {
     let sum = 0;
-    for (let along = Math.round(from); along < to; along++) {
+    for (let at = start; at < to; at++) {
+      const pixel = (first + index) * toNext + at * along;
       // Three pixels deep, because a slightly tilted line crosses several.
-      sum += Math.max(
-        pixel(position - 1, along),
-        pixel(position, along),
-        pixel(position + 1, along),
-      );
+      sum += Math.max(pixels[pixel - toNext] ?? 0, pixels[pixel] ?? 0, pixels[pixel + toNext] ?? 0);
     }
-    const strength = sum / ((to - from) * 255);
-    known.set(position, strength);
-    return strength;
-  };
-  return shiftsWithin(reach).map((shift) => {
-    const position = Math.round(expected) + shift;
+    return sum / ((to - from) * 255);
+  });
+  return shiftsWithin(reach).map((_, shift) => {
     // A rule is thin: strong here, weak a few pixels away. The solid black header
     // is strong everywhere, and this difference cancels it out.
-    const around = (strengthAt(position - 5) + strengthAt(position + 5)) / 2;
-    return Math.max(0, strengthAt(position) - around);
+    const around = ((strengths[shift] ?? 0) + (strengths[shift + 2 * BESIDE] ?? 0)) / 2;
+    return Math.max(0, (strengths[shift + BESIDE] ?? 0) - around);
   });
 }
 

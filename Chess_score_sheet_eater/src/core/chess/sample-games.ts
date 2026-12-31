@@ -1,5 +1,5 @@
 /** Famous public-domain games, so the app has something to show on first run. */
-export interface SampleGame {
+interface SampleGame {
   readonly id: string;
   readonly name: string;
   readonly pgn: string;

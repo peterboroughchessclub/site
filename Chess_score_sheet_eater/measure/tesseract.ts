@@ -10,7 +10,7 @@ const english = createRequire(import.meta.url)('@tesseract.js-data/eng') as { la
 
 const WORKERS = 4;
 
-export interface TesseractOptions {
+interface TesseractOptions {
   /** Leave out the ruled lines round the cell, and whatever crosses them. */
   readonly insideOnly: boolean;
   readonly chessCharactersOnly: boolean;

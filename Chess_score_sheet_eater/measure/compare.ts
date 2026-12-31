@@ -1,7 +1,7 @@
 import type { Game } from '../src/core/chess/game';
 import { parseFen, type Position } from '../src/core/chess/position';
 import { doubtfulMoves } from '../src/core/reconstruction/doubts';
-import { lookAgain } from '../src/core/reconstruction/look-again';
+import { lookForRowsAgain } from '../src/core/reconstruction/forgotten-row';
 import { GameSearch, type Reconstruction, type WrittenSheet } from '../src/core/reconstruction/reconstruct';
 import { weighMoves } from '../src/core/reconstruction/weigh-moves';
 import { PositionJudge } from '../src/services/position-judge';
@@ -50,8 +50,10 @@ export async function findBest(
     whiteShare: judge.whiteShare,
     search: (sans: readonly string[]) => Promise.resolve(game.reconstruct({ known: sans })),
     score: (beginnings: readonly (readonly string[])[]) => Promise.resolve(game.scoreBeginnings(beginnings)),
+    clashes: (found: Pick<Reconstruction, 'moves'>) => Promise.resolve(game.clashes(found)),
+    rows: (...asked: Parameters<GameSearch['forgottenRows']>) => Promise.resolve(game.forgottenRows(...asked)),
   };
-  return weighMoves(await lookAgain(game.reconstruct({ known }), judging), judging);
+  return weighMoves(await lookForRowsAgain(game.reconstruct({ known }), judging), judging);
 }
 
 async function reviewWith(judge: PositionJudge, game: Game, sheets: readonly WrittenSheet[]): Promise<Review> {

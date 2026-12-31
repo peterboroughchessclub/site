@@ -31,9 +31,13 @@ export function castlingReading(san: CastlingSan): CellReading {
   };
 }
 
+/** What an unusual spelling costs, as a log-likelihood. */
+const UNUSUAL = 1.5;
+
 /** A move is explained by whichever of its spellings fits best. */
-export function scoreCandidate(reading: CellReading, { spellings }: Candidate): number {
+export function scoreCandidate(reading: CellReading, { spellings, unusual }: Candidate): number {
   let best = -Infinity;
   for (const spelling of spellings) best = Math.max(best, reading.logLikelihood(spelling));
+  for (const spelling of unusual) best = Math.max(best, reading.logLikelihood(spelling) - UNUSUAL);
   return best;
 }

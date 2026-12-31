@@ -8,7 +8,7 @@ import {
   mostLikelyText,
   POSITIONS,
   prepareInk,
-  spellingChance,
+  spellingChances,
 } from '../../src/core/recognition/ink-reading';
 
 /** Written by training/export.py: made-up scores, and what PyTorch's own CTC says of them. */
@@ -27,10 +27,10 @@ function sureOf(path: string): Float32Array {
   return scores;
 }
 
-describe('spellingChance', () => {
+describe('spellingChances', () => {
   it.each(Object.entries(fixture.answers))('agrees with PyTorch on %s', (text, answer) => {
     const chances = Float64Array.from(fixture.scores, Math.exp);
-    expect(Math.log(spellingChance(chances, text))).toBeCloseTo(answer, 2);
+    expect(Math.log(spellingChances(chances)(text))).toBeCloseTo(answer, 2);
   });
 });
 

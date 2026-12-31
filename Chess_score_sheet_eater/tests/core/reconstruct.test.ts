@@ -32,6 +32,17 @@ describe('reconstruct', () => {
     expect(result.unused).toEqual([]);
   });
 
+  it('understands captures that name the piece taken, between moves in the usual notation', () => {
+    const result = read('e4 e5 Nf3 Nc6 Bb5 a6 BxN PxB NxP Qd4 Nf3 QxP');
+    expect(sans(result)).toBe('e4 e5 Nf3 Nc6 Bb5 a6 Bxc6 dxc6 Nxe5 Qd4 Nf3 Qxe4+');
+  });
+
+  it('settles which pawn was taken from later moves', () => {
+    // The knight can take on e5 or on d4. From e5 it goes on to f7, and from d4 to b5.
+    expect(read('e4 e5 Nf3 d5 d3 d4 a3 a6 NxP h6 Nxf7').moves[8]?.san).toBe('Nxe5');
+    expect(read('e4 e5 Nf3 d5 d3 d4 a3 a5 NxP h6 Nb5').moves[8]?.san).toBe('Nxd4');
+  });
+
   it('settles a doubtful cell from later ones', () => {
     // "Nd2" fits either knight. Only one of them leaves a knight on f3 to go to e5.
     const result = read('d4 d5 Nf3 Nf6 Nd2 e6 Ne5');

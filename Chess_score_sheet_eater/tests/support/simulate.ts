@@ -4,7 +4,7 @@ import type { Game } from '../../src/core/chess/game';
 import type { Entry } from '../../src/core/reconstruction/reconstruct';
 import { textReading } from '../../src/core/recognition/text-score';
 
-export interface Errors {
+interface Errors {
   /** The chance that each character is misread, lost, or followed by a stray one. */
   readonly misread: number;
   /** The chance of each kind of slip by the writer, per move. */

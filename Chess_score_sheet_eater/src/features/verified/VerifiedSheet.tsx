@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { messageOf } from '../../core/message-of';
 import { BlobImage } from '../../components/BlobImage';
 import { Button } from '../../components/Button';
 import { Notice } from '../../components/Notice';
 import { choiceOf, type Quad } from '../../core/scoresheet/layout';
-import { areaInside, describeSheet, packSheet, sharedArea } from '../../core/scoresheet/shared-sheet';
+import { areaInside, describeSheet, packSheet, sharedArea, type PlayerNames } from '../../core/scoresheet/shared-sheet';
 import { pictureOfMoves } from '../../services/pictures';
 import type { FoundGame } from '../../services/reconstruction/messages';
 import {
@@ -11,7 +12,7 @@ import {
   deleteSheet,
   ownWriterId,
   randomId,
-  sendSheet,
+  replaceSheet,
   sentSheets,
   type SentSheet,
 } from '../../services/shared-sheets';
@@ -23,73 +24,93 @@ import styles from './VerifiedSheet.module.css';
 
 interface VerifiedSheetProps {
   gameId: string;
-  /** Which of the two players' sheets this is, and whether there are two. */
+  /** Which of the two players' sheets this is. */
   index: number;
-  several: boolean;
   sheet: Sheet;
   /** What the app made of it, or null if that is no game. */
   found: FoundGame | null;
+  /** As typed or corrected. Empty if unknown. */
+  names: PlayerNames;
   /** How many moves still need a look. */
   doubts: number;
-  open: boolean;
-  onOpen: (open: boolean) => void;
-  /** True once, for someone who came to this screen to send the sheet. */
-  arrivingRef: RefObject<boolean>;
+  onSentChange: () => void;
 }
 
 /** Offers to share a sheet as an example, for testing or training the reader. Also one that went wrong. */
 export function VerifiedSheet(props: VerifiedSheetProps) {
-  const { open, onOpen, arrivingRef, doubts, found } = props;
-  const section = useRef<HTMLElement>(null);
-  const [sent, setSent] = useState(() =>
-    sentSheets().find(({ gameId, sheet }) => gameId === props.gameId && sheet === props.index),
-  );
-  useEffect(() => {
-    if (!arrivingRef.current) return;
-    arrivingRef.current = false;
-    void section.current?.scrollIntoView({ block: 'start' });
-  }, [arrivingRef]);
+  const { found, names, onSentChange } = props;
+  const readSent = () => sentSheets().filter(({ gameId, sheet }) => gameId === props.gameId && sheet === props.index);
+  /** More than one only if an older copy could not be deleted. */
+  const [sent, setSent] = useState(readSent);
+  const isSent = sent.length > 0;
+  /** Open from the start, unless that would send it twice. */
+  const [open, setOpen] = useState(!isSent);
+  function update() {
+    setSent(readSent());
+    onSentChange();
+  }
 
   return (
-    <section ref={section} className={styles.section}>
+    <section className={styles.section}>
       <h2>Help it read better</h2>
       <p className={styles.hint}>
-        {found && doubts > 0
-          ? `${doubts} ${doubts === 1 ? 'move still needs' : 'moves still need'} a check. You can send the sheet once you have checked everything, or as it is if the app got it wrong.`
-          : 'A checked sheet shows the app how people really write, and one that went wrong shows what it has to learn.'}{' '}
-        Only the moves are needed, without names.
+        A checked sheet shows the app how people really write, and one that went wrong shows what it has to learn.{' '}
+        Only the moves are needed. Names are left out unless you add them.
       </p>
-      {sent && <Sent sent={sent} onDeleted={() => setSent(undefined)} />}
-      {!open && !sent && (
-        <div className={styles.actions}>
-          <Button onClick={() => onOpen(true)}>
-            {canSend ? 'Send this sheet' : 'Save this sheet'}
-            {props.several && ` (sheet ${props.index + 1})`}
-          </Button>
-        </div>
+      {isSent && !open && (
+        <Sent
+          sent={sent}
+          hasChanged={sent.some(
+            (own) =>
+              (own.moves !== undefined && own.moves !== movesOf(found)) ||
+              (own.names !== undefined && listOf(own.names) !== listOf(names)),
+          )}
+          withNames={sent.some((own) => own.names !== undefined)}
+          onUpdate={() => setOpen(true)}
+          onDeleted={() => {
+            update();
+            setOpen(true);
+          }}
+        />
       )}
-      {open && !sent && (
+      {open && (
         <VerifyForm
           {...props}
-          onSent={(now) => {
-            setSent(now);
-            onOpen(false);
+          before={sent}
+          onSent={() => {
+            update();
+            setOpen(false);
           }}
-          onClose={() => onOpen(false)}
+          onClose={() => setOpen(false)}
         />
       )}
     </section>
   );
 }
 
-function Sent({ sent, onDeleted }: { sent: SentSheet; onDeleted: () => void }) {
+/** "Anna (White) and Ben (Black)" */
+const listOf = ({ white, black }: PlayerNames) =>
+  [white && `${white} (White)`, black && `${black} (Black)`].filter(Boolean).join(' and ');
+
+const movesOf = (found: FoundGame | null) => (found?.moves ?? []).map(({ san }) => san).join(' ');
+
+interface SentProps {
+  sent: readonly SentSheet[];
+  /** Whether the moves or names here are no longer those that were sent. */
+  hasChanged: boolean;
+  withNames: boolean;
+  onUpdate: () => void;
+  onDeleted: () => void;
+}
+
+function Sent({ sent, hasChanged, withNames, onUpdate, onDeleted }: SentProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   async function remove() {
     setBusy(true);
     setError(null);
     try {
-      await deleteSheet(sent);
+      for (const own of sent) await deleteSheet(own);
       onDeleted();
     } catch (failure) {
       setError(messageOf(failure));
@@ -99,7 +120,13 @@ function Sent({ sent, onDeleted }: { sent: SentSheet; onDeleted: () => void }) {
   return (
     <>
       <Notice>
-        You shared this sheet. Thank you!
+        {hasChanged
+          ? 'The moves or names have changed since you shared this sheet. '
+          : 'You shared this sheet. Thank you! '}
+        {withNames ? 'The shared copy has names in it.' : 'The shared copy has no names. You can add them by updating it.'}{' '}
+        <Button variant={hasChanged ? 'primary' : 'plain'} disabled={busy} onClick={onUpdate}>
+          Update the shared copy
+        </Button>
         <Button disabled={busy} onClick={() => void remove()}>
           Delete the shared copy
         </Button>
@@ -110,11 +137,13 @@ function Sent({ sent, onDeleted }: { sent: SentSheet; onDeleted: () => void }) {
 }
 
 interface VerifyFormProps extends VerifiedSheetProps {
-  onSent: (sent: SentSheet) => void;
+  /** The copies that this one replaces. */
+  before: readonly SentSheet[];
+  onSent: () => void;
   onClose: () => void;
 }
 
-function VerifyForm({ gameId, index, sheet, found, doubts, onSent, onClose }: VerifyFormProps) {
+function VerifyForm({ before, gameId, index, sheet, found, names, doubts, onSent, onClose }: VerifyFormProps) {
   const [result, setResult] = useState<'right' | 'wrong' | null>(found ? null : 'wrong');
   /** Around the moves, for a sheet whose grid may be wrong as well. */
   const [part, setPart] = useState(() => partOf(sheet));
@@ -122,6 +151,10 @@ function VerifyForm({ gameId, index, sheet, found, doubts, onSent, onClose }: Ve
   const [nameless, setNameless] = useState(false);
   const [writer, setWriter] = useState<'me' | 'other' | null>(null);
   const [permitted, setPermitted] = useState(false);
+  /** The names that may be shared. Permission for these is not permission for others typed later. */
+  const [allowed, setAllowed] = useState('');
+  const list = listOf(names);
+  const shared = list !== '' && allowed === list ? names : null;
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -176,6 +209,7 @@ function VerifyForm({ gameId, index, sheet, found, doubts, onSent, onClose }: Ve
       sheet: index,
       cells: reading.cells,
       writer: writer === 'me' ? ownWriterId() : null,
+      names: shared,
     });
     return packSheet(description, blob);
   }
@@ -193,10 +227,10 @@ function VerifyForm({ gameId, index, sheet, found, doubts, onSent, onClose }: Ve
   async function send() {
     setBusy(true);
     setError(null);
-    const sent = { ...ids, gameId, sheet: index };
+    const sent = { ...ids, gameId, sheet: index, moves: movesOf(found), ...(shared ? { names: shared } : {}) };
     try {
-      await sendSheet(sent, await makeFile());
-      onSent(sent);
+      await replaceSheet(before, sent, await makeFile());
+      onSent();
     } catch (failure) {
       setError(messageOf(failure));
       setBusy(false);
@@ -279,18 +313,33 @@ function VerifyForm({ gameId, index, sheet, found, doubts, onSent, onClose }: Ve
           {writer === 'other' ? 'That person is' : 'I am'} 18 or older.
         </span>
       </label>
+      {list === '' ? (
+        <p className={styles.hint}>To share the players' names as well, type them under Players above.</p>
+      ) : (
+        <label className={styles.permission}>
+          <input
+            type="checkbox"
+            checked={shared !== null}
+            onChange={(event) => setAllowed(event.target.checked ? list : '')}
+          />
+          <span>
+            <strong>Also save the names</strong> {list}. Everyone named here has given permission to save their name with
+            this game and to publish it for anyone to see, and is 18 or older. Leave this empty to send no names.
+          </span>
+        </label>
+      )}
       {error && <Notice tone="error">{error}</Notice>}
       {saved && <Notice>Saved to your downloads. Nothing was sent.</Notice>}
       <div className={styles.actions}>
         {canSend && (
           <Button variant="primary" disabled={!ready} onClick={() => void send()}>
-            {busy ? 'Sending' : 'Send it'}
+            {busy ? 'Sending' : before.length > 0 ? 'Send the new version' : 'Send it'}
           </Button>
         )}
         <Button variant={canSend ? 'plain' : 'primary'} disabled={!ready} onClick={() => void save()}>
           Save the file
         </Button>
-        <Button onClick={onClose}>Close</Button>
+        {before.length > 0 && <Button onClick={onClose}>Cancel</Button>}
       </div>
       {canSend && (
         <p className={styles.hint}>
@@ -336,5 +385,3 @@ function partOf({ reading }: Sheet): Quad {
     { x, y: y + height },
   ];
 }
-
-const messageOf = (failure: unknown) => (failure instanceof Error ? failure.message : String(failure));

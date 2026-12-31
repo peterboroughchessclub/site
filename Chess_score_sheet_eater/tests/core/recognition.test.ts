@@ -25,6 +25,20 @@ describe('algebraic spellings', () => {
     expect(spellings(fen, 'cxd5')).toEqual(expect.arrayContaining(['cxd5', 'cd5', 'cd', 'c:d5', 'xd5']));
   });
 
+  it('cover captures that name the piece taken, for every piece', () => {
+    const unusual = (fen: string, san: string) =>
+      candidatesFor(fen, 'algebraic').find((candidate) => candidate.san === san)?.unusual;
+    const pieces = '7k/8/3n4/2P5/8/1p6/B7/K7 w - - 0 1';
+    expect(unusual(pieces, 'Bxb3')).toEqual(['BxP']);
+    expect(unusual(pieces, 'cxd6')).toEqual(['PxN', 'cxN']);
+    expect(unusual('6k1/8/8/2Q1r3/8/8/8/K7 w - - 0 1', 'Qxe5')).toEqual(['QxR']);
+    expect(unusual('k7/8/8/8/8/8/1K6/4R2q w - - 0 1', 'Rxh1')).toEqual(['RxQ']);
+    expect(unusual('7k/8/8/3r4/8/4N3/8/K7 w - - 0 1', 'Nxd5')).toEqual(['NxR']);
+    const king = 'k7/8/8/8/5b2/6K1/8/8 w - - 0 1';
+    expect(unusual(king, 'Kxf4')).toEqual(['KxB']);
+    expect(unusual(king, 'Kg2')).toEqual([]);
+  });
+
   it('cover en passant', () => {
     const fen = after('e4', 'a6', 'e5', 'd5');
     expect(spellings(fen, 'exd6')).toEqual(expect.arrayContaining(['edep', 'ede.p.', 'exd6']));

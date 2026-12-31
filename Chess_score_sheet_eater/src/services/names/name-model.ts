@@ -25,7 +25,7 @@ const LONGEST = 14;
 /** Names compared at once. More need more memory. */
 const BATCH = 16;
 
-export interface NameFiles {
+interface NameFiles {
   readonly encoder: Uint8Array;
   readonly decoder: Uint8Array;
   readonly vocabulary: Vocabulary;

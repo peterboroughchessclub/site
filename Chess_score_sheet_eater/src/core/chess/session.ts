@@ -37,6 +37,8 @@ export type SessionAction =
   | { type: 'gameOpened'; id: string; keep: boolean; game: Game; ply?: number; doubts?: readonly number[]; isCut?: boolean; guesses?: readonly PlayerColor[] }
   /** The photo of this game was read, for the first time or again. */
   | { type: 'scanRead'; id: string; game: Game; doubts: readonly number[] }
+  /** Moves were confirmed as they are. A change before that is not to be undone any more. */
+  | { type: 'scanChecked'; doubts: readonly number[] }
   /** Null for a name that could not be read. */
   | { type: 'namesRead'; id: string; names: Readonly<Record<PlayerColor, string | null>> }
   | { type: 'nameConfirmed'; color: PlayerColor }
@@ -97,6 +99,9 @@ export function sessionReducer(state: Session, action: SessionAction): Session {
         doubts: action.doubts,
       };
     }
+
+    case 'scanChecked':
+      return { ...state, doubts: action.doubts, replaced: null };
 
     case 'namesRead': {
       if (action.id !== state.id) return state;

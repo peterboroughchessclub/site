@@ -5,9 +5,10 @@
  * well, the sensible one was probably played. This is a light weight on the scales, never a
  * veto: real players do blunder, and clear handwriting always wins.
  */
-import { applyMove, createGame, positionStatus } from '../chess/game';
+import { applyMove, createGame } from '../chess/game';
 import { isSure } from './doubts';
 import { continueFrom, type Option, type ReconstructedMove, type Reconstruction } from './reconstruct';
+import { shareAfter, type WhiteShare } from './share-after';
 
 /**
  * What it costs a move, as a negative log-probability, to throw away a won game at once.
@@ -20,8 +21,7 @@ const POSSIBLE = 0.02;
 interface Weighing<Game extends Reconstruction> {
   /** How many moves, from the first, are certain. */
   readonly known: number;
-  /** White's expected share of the point in this position, from 0 to 1. */
-  readonly whiteShare: (fen: string) => Promise<number>;
+  readonly whiteShare: WhiteShare;
   /** Searches for the rest of the game after these moves. */
   readonly search: (known: readonly string[]) => Promise<Game>;
 }
@@ -36,12 +36,7 @@ export async function weighMoves<Game extends Reconstruction>(
   /** The share of the point for whoever plays this move. */
   const shareOf = async (san: string) => {
     const played = applyMove(fen, san);
-    if (!played) return 0;
-    const status = positionStatus(played.fenAfter);
-    if (status.kind === 'checkmate') return 1;
-    if (status.kind === 'draw') return 0.5;
-    const white = await whiteShare(played.fenAfter);
-    return played.color === 'w' ? white : 1 - white;
+    return played ? shareAfter(played.fenAfter, whiteShare) : 0;
   };
 
   for (let ply = 0; ply < game.moves.length; ply++) {

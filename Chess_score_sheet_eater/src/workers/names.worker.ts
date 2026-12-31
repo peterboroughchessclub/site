@@ -1,6 +1,7 @@
 /** Reads the players' names on its own thread. */
 import * as ort from 'onnxruntime-web/wasm';
 import wasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url';
+import { messageOf } from '../core/message-of';
 import { chooseName, type Vocabulary } from '../core/recognition/name-reading';
 import type { GrayImage } from '../core/scoresheet/image';
 import type { NameReply, NameRequest } from '../services/names/messages';
@@ -26,7 +27,7 @@ self.onmessage = async ({ data: { folder, images, known } }: MessageEvent<NameRe
     };
     reply({ type: 'read', names: { white: await read(images.white), black: await read(images.black) } });
   } catch (error) {
-    reply({ type: 'failed', error: error instanceof Error ? error.message : String(error) });
+    reply({ type: 'failed', error: messageOf(error) });
   }
 };
 

@@ -71,8 +71,8 @@ const WORKING_HEIGHT = 1600;
 /** How much darker than the paper around it a faint rule is, of 255, and how long the part that is seen. */
 const FAINT = 4;
 const FAINT_LENGTH = 34;
-export const CELL_WIDTH = 288;
-export const CELL_HEIGHT = 128;
+const CELL_WIDTH = 288;
+const CELL_HEIGHT = 128;
 /** Pixels of a cut-out name for each unit of `HEADER`. */
 const NAME_SCALE = 5;
 /** Writing spills over the rules, so each crop takes in a little of its surroundings. */

@@ -63,7 +63,7 @@ function paperColour(context: CanvasRenderingContext2D, points: readonly { x: nu
   return `rgb(${middle(0)} ${middle(1)} ${middle(2)})`;
 }
 
-export interface LabelledCell {
+interface LabelledCell {
   readonly label: string;
   /** The same move on each sheet that has it. */
   readonly images: readonly GrayImage[];

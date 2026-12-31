@@ -2,7 +2,7 @@ import { useRef, useState, type ChangeEvent } from 'react';
 import { Button } from '../../components/Button';
 import { hasCameraApp } from '../../services/camera';
 import { CameraDialog } from './CameraDialog';
-import styles from './ScanPage.module.css';
+import styles from './ScanWorkspace.module.css';
 
 interface PhotoButtonsProps {
   /** Names the file input, for screen readers. */

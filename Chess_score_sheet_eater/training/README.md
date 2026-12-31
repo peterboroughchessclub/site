@@ -9,7 +9,7 @@ You need Python 3.13. From the project folder:
 
 ```powershell
 python -m venv training\.venv
-training\.venv\Scripts\pip install torch numpy pillow onnx onnxruntime --extra-index-url https://download.pytorch.org/whl/cpu
+training\.venv\Scripts\pip install torch numpy pillow onnx onnxruntime keyring --extra-index-url https://download.pytorch.org/whl/cpu
 ```
 
 Then get the data. Everything in `training/data` is ignored by Git.

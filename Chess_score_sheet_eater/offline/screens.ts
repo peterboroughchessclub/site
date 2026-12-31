@@ -9,7 +9,7 @@ import { join, resolve } from 'node:path';
 import type { Plugin } from 'vite';
 
 /** As in src/app/App.tsx, apart from the first screen. */
-export const SCREENS = ['scan', 'board', 'pgn', 'lab'];
+export const SCREENS = ['scan', 'board', 'send', 'pgn', 'lab'];
 
 export function screens(): Plugin {
   let folder = '';

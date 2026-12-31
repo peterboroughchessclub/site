@@ -38,7 +38,7 @@ export interface MoveInput {
   readonly promotion?: PromotionPiece;
 }
 
-export interface LegalTarget {
+interface LegalTarget {
   readonly to: Square;
   readonly isCapture: boolean;
   readonly isPromotion: boolean;
@@ -53,10 +53,9 @@ export function createGame(tags: Record<string, string> = {}): Game {
   return { tags, startFen: DEFAULT_POSITION, moves: [], result: '*' };
 }
 
-/** Such as "Anna v Black". PGN writes an unknown name as "?". */
-export function playersOf({ tags }: Game): string {
-  const name = (color: 'White' | 'Black') => (tags[color] && tags[color] !== '?' ? tags[color] : color);
-  return `${name('White')} v ${name('Black')}`;
+/** Such as "Anna v Black". */
+export function playersOf(game: Game): string {
+  return `${tagOf(game, 'White') || 'White'} v ${tagOf(game, 'Black') || 'Black'}`;
 }
 
 /**
@@ -159,4 +158,10 @@ export function moveRows(game: Game): MoveRow[] {
     row[move.color === 'w' ? 'white' : 'black'] = { ply: index + 1, san: move.san };
   });
   return rows;
+}
+
+/** What a PGN tag says, or nothing where it has only "?", which stands for unknown. */
+export function tagOf({ tags }: Game, tag: string): string {
+  const value = tags[tag] ?? '';
+  return value === '?' ? '' : value;
 }

@@ -3,18 +3,28 @@
 Do this now and then, and **at least once a month if anything was sent**: the privacy notice promises it. It takes about an
 hour, most of it waiting. All steps are commands of `training/update.py`, run in the app's folder on the development PC.
 
-**With Claude Code:** say "update the reader with the new sheets", in this repository. Claude does everything except step 1.
+**With Claude Code:** say "update the reader with the new sheets", in this repository. Claude does everything, once the
+password is kept on this computer (step 1).
 
 ## The steps
 
-### 1. Collect: the owner does this
+### 1. Collect
 
 ```powershell
 training\.venv\Scripts\python training\update.py collect
 ```
 
-It asks for `OWNER_KEY`, the password in the owner's password manager. Nobody else types it, and it never goes into a chat, a
-file or a commit. New sheets go to `scoresheets/incoming`, which is private, and are deleted online. Sheets that were withdrawn
+It needs `OWNER_KEY`, the owner's password for the upload service. The owner types it once, in a terminal:
+
+```powershell
+training\.venv\Scripts\python training\update.py remember
+```
+
+After that it is in the computer's own password store: Credential Manager on Windows, Keychain on a Mac, Secret Service or KWallet on
+Linux (through the `keyring` package). On a computer without one, `collect` asks each time. Nobody else types it, and it never goes
+into a chat, a file or a commit. To remove it, delete "Chess_score_sheet_eater" in Credential Manager. Other developers do not need it.
+
+New sheets go to `scoresheets/incoming`, which is private, and are deleted online. Sheets that were withdrawn
 are deleted here too.
 
 ### 2. Look at each sheet
@@ -26,6 +36,7 @@ training\.venv\Scripts\python training\update.py review
 For each sheet it says what to look at, and makes two pictures. Open both:
 
 - **`.jpg`, the picture that will be public.** It must show no names, faces or anything else private, and really be a score sheet.
+  If the sender says that both players allow it, `review` says so, and the names go into a test sheet's PGN, not the picture.
 - **`.cells.png`, every cell with its move below it.** Red means that the reader sees something else. Does the cell say that move?
 
 ```powershell

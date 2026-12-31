@@ -67,6 +67,8 @@ export function inkReading(scores: Float32Array): CellReading {
   if (scores.length !== POSITIONS * CLASSES) throw new RangeError('Not the output of this model');
   const chances = Float64Array.from(scores, (score) => Math.max(1e-7, Math.exp(score)));
   const unrelated = -UNRELATED * Math.max(1, mostLikelyText(scores).length);
+  const chanceOf = spellingChances(chances);
+  const garbled = GARBLED * Math.exp(unrelated);
   // A search asks about the same spellings again and again.
   const known = new Map<string, number>();
   return {
@@ -74,8 +76,8 @@ export function inkReading(scores: Float32Array): CellReading {
     logLikelihood(spelling) {
       let score = known.get(spelling);
       if (score === undefined) {
-        const read = spellingChance(chances, spelling) ** TRUST;
-        score = Math.log((1 - GARBLED) * read + GARBLED * Math.exp(unrelated));
+        const read = chanceOf(spelling) ** TRUST;
+        score = Math.log((1 - GARBLED) * read + garbled);
         known.set(spelling, score);
       }
       return score;
@@ -96,30 +98,74 @@ export function mostLikelyText(scores: Float32Array): string {
   return text;
 }
 
+/** The chance of all paths that spell a text and nothing more, after each position. */
+interface Paths {
+  /** For those that end in its last character. */
+  readonly char: Float64Array;
+  /** For those with a blank after it. */
+  readonly blank: Float64Array;
+}
+
+const noPaths = (): Paths => ({ char: new Float64Array(POSITIONS), blank: new Float64Array(POSITIONS) });
+/** Most spellings of a cell share their first two characters. Keeping longer ones would take much memory for little. */
+const KEPT = 2;
+
 /**
- * The CTC "forward" sum. The spelling is laid out with a blank before, between and after
- * its characters. `ways[i]` is the chance of all paths that have come as far as place i,
- * and each position lets a path stay, step on, or skip a blank between two different
- * characters.
+ * The CTC "forward" sum. At each position a path stays on its character or blank, or steps on, from one character
+ * to the next with or without a blank between them. Two equal characters do need that blank.
+ *
+ * This is asked for thousands of spellings of the same cell, so what was worked out for their
+ * beginnings is kept. That gives exactly the same numbers as starting afresh each time.
+ *
+ * @param chances one row of `CLASSES` for each position
  */
-export function spellingChance(chances: Float64Array, spelling: string): number {
-  const places = [0];
-  for (const char of spelling) {
-    const found = ALPHABET.indexOf(char);
-    // Such as the `t` of `Kt`, which the model has never seen.
-    if (found < 0) return 0;
-    places.push(found + 1, 0);
-  }
-  let ways = new Float64Array(places.length);
-  ways[0] = 1;
+export function spellingChances(chances: Float64Array): (spelling: string) => number {
+  const empty = noPaths();
+  let still = 1;
   for (let position = 0; position < POSITIONS; position++) {
-    const next = new Float64Array(places.length);
-    places.forEach((place, i) => {
-      let from = (ways[i] ?? 0) + (position > 0 || i === 1 ? (ways[i - 1] ?? 0) : 0);
-      if (position > 0 && place !== 0 && place !== places[i - 2]) from += ways[i - 2] ?? 0;
-      next[i] = from * (chances[position * CLASSES + place] ?? 0);
-    });
-    ways = next;
+    still *= chances[position * CLASSES] ?? 0;
+    empty.blank[position] = still;
   }
-  return (ways.at(-1) ?? 0) + (ways.at(-2) ?? 0);
+  const beginnings = new Map([['', empty]]);
+  /** For longer texts, used in turn, because one is worked out from the other. */
+  const spare = [noPaths(), noPaths()] as const;
+
+  /** @param place of the new character in the alphabet, and that of the one before it */
+  function addChar(before: Paths, isFirst: boolean, place: number, previous: number, after: Paths): void {
+    let char = 0;
+    let blank = 0;
+    for (let position = 0; position < POSITIONS; position++) {
+      const row = position * CLASSES;
+      let from = isFirst && position === 0 ? 1 : 0;
+      if (position > 0) {
+        from = char + (before.blank[position - 1] as number);
+        if (place !== previous) from += before.char[position - 1] as number;
+      }
+      const next = from * (chances[row + place + 1] as number);
+      blank = (blank + char) * (chances[row] as number);
+      char = next;
+      after.char[position] = char;
+      after.blank[position] = blank;
+    }
+  }
+
+  return (spelling) => {
+    let paths = empty;
+    let previous = -1;
+    for (let length = 1; length <= spelling.length; length++) {
+      const place = ALPHABET.indexOf(spelling.charAt(length - 1));
+      // Such as the `t` of `Kt`, which the model has never seen.
+      if (place < 0) return 0;
+      const beginning = length <= KEPT ? spelling.slice(0, length) : null;
+      let next = beginning === null ? undefined : beginnings.get(beginning);
+      if (!next) {
+        next = beginning === null ? spare[length % 2 === 0 ? 0 : 1] : noPaths();
+        addChar(paths, length === 1, place, previous, next);
+        if (beginning !== null) beginnings.set(beginning, next);
+      }
+      paths = next;
+      previous = place;
+    }
+    return (paths.blank[POSITIONS - 1] as number) + (paths.char[POSITIONS - 1] as number);
+  };
 }

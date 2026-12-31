@@ -1,5 +1,6 @@
 """Everything for improving the reader with sheets that people sent. See docs/updating-the-reader.md.
 
+    python training/update.py remember                keep the owner's password on this computer, once
     python training/update.py collect                 fetch new sheets, and remove withdrawn ones
     python training/update.py review                  make a picture of each, to check it
     python training/update.py add ID --use test       use one, for testing or for training
@@ -26,6 +27,8 @@ import urllib.request
 from datetime import date
 from pathlib import Path
 
+import keyring
+import keyring.errors
 from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -39,6 +42,8 @@ RECORD = ROOT / "measure" / "sheets.json"
 RESULTS = ROOT / "measure" / "results.json"
 READER = ROOT / "public" / "reader" / "reader.onnx"
 
+# Where the password is kept, such as the Credential Manager of Windows or the Keychain of a Mac.
+KEPT_AS = ("Chess_score_sheet_eater", "OWNER_KEY")
 ID = re.compile(r"[0-9a-f]{32}")
 # From this version on, the writer agreed that the sheet becomes public. See shared-sheet.ts.
 PUBLIC_SINCE = 2
@@ -66,16 +71,39 @@ def ids_in(area: str) -> list[str]:
     return [own for own in ids if ID.fullmatch(own)]
 
 
-def collect() -> None:
+def waiting_sheets() -> list[str]:
     if "SHEETS_URL" not in os.environ:
         settings = (ROOT / ".env.production").read_text(encoding="utf8")
         os.environ["SHEETS_URL"] = re.search(r"^VITE_SHEETS_URL=(\S+)", settings, re.M)[1]
-    if "OWNER_KEY" not in os.environ:
-        os.environ["OWNER_KEY"] = getpass.getpass("OWNER_KEY (nothing shows while you type or paste): ").strip()
     try:
-        waiting = ids_in("sheets")
+        return ids_in("sheets")
     except urllib.error.HTTPError as error:
         raise SystemExit("The password is wrong." if error.code == 403 else f"The service answered {error}.")
+
+
+def ask_password() -> str:
+    return getpass.getpass("OWNER_KEY (nothing shows while you type or paste): ").strip()
+
+
+def remember() -> None:
+    os.environ["OWNER_KEY"] = ask_password()
+    # A wrong one is better noticed now.
+    waiting = waiting_sheets()
+    try:
+        keyring.set_password(*KEPT_AS, os.environ["OWNER_KEY"])
+    except keyring.errors.KeyringError as error:
+        raise SystemExit(f"This computer has no safe place for it, so 'collect' will ask each time. ({error})")
+    print(f"The password is right, and kept safely. 'collect' no longer asks for it. Sheets waiting: {len(waiting)}.")
+
+
+def collect() -> None:
+    if "OWNER_KEY" not in os.environ:
+        try:
+            kept = keyring.get_password(*KEPT_AS)
+        except keyring.errors.KeyringError:
+            kept = None
+        os.environ["OWNER_KEY"] = kept or ask_password()
+    waiting = waiting_sheets()
     INCOMING.mkdir(parents=True, exist_ok=True)
     for own in waiting:
         target = INCOMING / f"{own}.scoresheet"
@@ -205,6 +233,8 @@ def review() -> None:
         odd = [f"{cell['id']} {cell['move']} looks like '{cell['reads']}'" for cell in looked["cells"] if cell["odd"]]
         if odd:
             print("  Look well at:", "; ".join(odd))
+        if sheet.get("names"):
+            print("  Has the players' names, with their permission to publish them. A test sheet's PGN will show them.")
         print(f"  Look at {path.with_suffix('.jpg').relative_to(ROOT)}: no names or anything else private?")
         if looked["cells"]:
             print(f"  Look at {path.with_suffix('.cells.png').relative_to(ROOT)}: does each cell say what is under it?")
@@ -297,7 +327,10 @@ def add(start: str, use: str, writer: str | None, written: str, leave_out: str) 
         notes["moved"] = {cell: names[ply] for cell, ply in cells.items() if plies.get(cell) != ply}
         notes["skip"] = {cell: "Not clear, or no move of the game" for cell in plies if cell not in cells}
         rows = [f"{ply // 2 + 1}. {' '.join(moves[ply : ply + 2])}" for ply in range(0, len(moves), 2)]
-        target.with_suffix(".pgn").write_text(" ".join(rows) + " *\n", encoding="utf8", newline="\n")
+        # Only there if someone confirmed that both players allow it.
+        quoted = {side: name.replace("\\", "\\\\").replace('"', '\\"') for side, name in sheet.get("names", {}).items()}
+        tags = "".join(f'[{side.capitalize()} "{name}"]\n' for side, name in quoted.items() if name)
+        target.with_suffix(".pgn").write_text((tags and tags + "\n") + " ".join(rows) + " *\n", encoding="utf8", newline="\n")
         write_json(target.with_suffix(".json"), notes)
     else:
         notes["written"] = {cell: corrected.get(cell, moves[ply]) for cell, ply in cells.items()}
@@ -431,7 +464,7 @@ def accept() -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
-    for name in ("collect", "review", "accept", "status"):
+    for name in ("remember", "collect", "review", "accept", "status"):
         commands.add_parser(name)
     adding = commands.add_parser("add")
     adding.add_argument("id", help="its first letters are enough")
@@ -453,6 +486,8 @@ def main() -> None:
     options = parser.parse_args()
 
     match options.command:
+        case "remember":
+            remember()
         case "collect":
             collect()
         case "review":

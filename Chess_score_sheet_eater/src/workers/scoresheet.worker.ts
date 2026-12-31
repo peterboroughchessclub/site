@@ -3,6 +3,7 @@
  * and nowhere else, so it is downloaded only when someone opens a photo.
  */
 import cvModule from '@techstark/opencv-js';
+import { messageOf } from '../core/message-of';
 import type { SheetReply, SheetRequest } from '../services/scoresheet/messages';
 import { ScoresheetPipeline, type GrayImage, type SheetReading } from '../services/scoresheet/pipeline';
 
@@ -31,7 +32,7 @@ self.onmessage = async ({ data: request }: MessageEvent<SheetRequest>) => {
     }
   } catch (error) {
     console.error('Scoresheet worker error:', error);
-    reply({ id, type: 'failed', error: error instanceof Error ? error.message : String(error) });
+    reply({ id, type: 'failed', error: messageOf(error) });
   }
 };
 

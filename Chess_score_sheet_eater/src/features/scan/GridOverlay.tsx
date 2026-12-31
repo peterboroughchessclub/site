@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { BlobImage } from '../../components/BlobImage';
 import { Button } from '../../components/Button';
+import { Toggle } from '../../components/Toggle';
 import {
   FORMS,
   MOST_BLOCKS,
@@ -22,6 +23,8 @@ interface GridOverlayProps {
   form: Form;
   blocks: readonly SheetBlock[];
   startAdjusting: boolean;
+  /** Whether to show the grid without being asked, because it may be off. */
+  startShown: boolean;
   /** Called when the user starts to adjust. */
   onStart: () => void;
   /** Called with the blocks as the user wants them. */
@@ -40,9 +43,10 @@ const ANY = 'any';
 const ROWS = Array.from({ length: MOST_ROWS - 4 }, (_, index) => index + 5);
 
 /** The photo with the grid on top. Blocks can be moved, added and removed. They share one number of rows. */
-export function GridOverlay({ photo, form, blocks, startAdjusting, onStart, onAdjust, onFind }: GridOverlayProps) {
+export function GridOverlay({ photo, form, blocks, startAdjusting, startShown, onStart, onAdjust, onFind }: GridOverlayProps) {
   const frame = useRef<HTMLDivElement>(null);
   const [adjusting, setAdjusting] = useState(startAdjusting);
+  const [showGrid, setShowGrid] = useState(startShown);
   const [chosen, setSelected] = useState(0);
   // Another form may have fewer blocks.
   const selected = Math.min(chosen, blocks.length - 1);
@@ -80,10 +84,18 @@ export function GridOverlay({ photo, form, blocks, startAdjusting, onStart, onAd
   return (
     <>
       <div className={styles.toolbar}>
-        <Button aria-pressed={adjusting} onClick={() => {
+        <Toggle checked={showGrid || adjusting} disabled={adjusting} onChange={setShowGrid}>
+          Show grid
+        </Toggle>
+        <Button
+          aria-pressed={adjusting}
+          onClick={() => {
             if (!adjusting) onStart();
+            // It stays in sight, to see how it fits now.
+            setShowGrid(true);
             setAdjusting(!adjusting);
-          }}>
+          }}
+        >
           {adjusting ? 'Done adjusting' : 'Adjust grid'}
         </Button>
         {adjusting && (
@@ -134,7 +146,7 @@ export function GridOverlay({ photo, form, blocks, startAdjusting, onStart, onAd
         <BlobImage blob={photo} alt="Scoresheet" />
         {/* The drawing uses fractions of the photo, stretched to whatever size it is shown. */}
         <svg viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true">
-          {blocks.map((block, index) =>
+          {(showGrid || adjusting) && blocks.map((block, index) =>
             moving && index === selected ? (
               <polygon key={index} points={toPoints(moving)} />
             ) : (

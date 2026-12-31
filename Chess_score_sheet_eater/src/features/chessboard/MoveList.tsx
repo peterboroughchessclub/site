@@ -1,5 +1,7 @@
 import { useEffect, useRef } from 'react';
+import { GrayCanvas } from '../../components/GrayCanvas';
 import type { MoveRow, NumberedMove } from '../../core/chess/game';
+import type { GrayImage } from '../../core/scoresheet/image';
 import styles from './MoveList.module.css';
 
 interface MoveListProps {
@@ -8,10 +10,14 @@ interface MoveListProps {
   /** Moves to mark as uncertain, counted from 0. */
   doubts: readonly number[];
   onSelect: (ply: number) => void;
+  /** The handwriting of a move, counted from 0, or null to leave it out. An empty list means that it is not on the sheet. */
+  cropsOf?: ((index: number) => readonly GrayImage[] | null) | null;
+  /** How sure a move is, if that is known. */
+  noteOf?: (index: number) => string | null;
 }
 
 /** The moves, laid out like the paper scoresheet they will later be read from. */
-export function MoveList({ rows, currentPly, doubts, onSelect }: MoveListProps) {
+export function MoveList({ rows, currentPly, doubts, onSelect, cropsOf, noteOf }: MoveListProps) {
   const scroller = useRef<HTMLDivElement>(null);
 
   // Keep the current move visible. Only the list is scrolled: scrollIntoView would
@@ -30,6 +36,12 @@ export function MoveList({ rows, currentPly, doubts, onSelect }: MoveListProps) 
     }
   }, [currentPly, rows]);
 
+  const cropsFor = (move: NumberedMove) => {
+    const crops = cropsOf?.(move.ply - 1);
+    if (!crops) return null;
+    if (crops.length === 0) return <span className={styles.absent}>Not on the sheet</span>;
+    return crops.map((image, index) => <GrayCanvas key={index} image={image} label="" className={styles.crop} />);
+  };
   const cell = (move: NumberedMove | null) => (
     <td>
       {move && (
@@ -38,7 +50,8 @@ export function MoveList({ rows, currentPly, doubts, onSelect }: MoveListProps) 
           aria-current={move.ply === currentPly ? 'step' : undefined}
           onClick={() => onSelect(move.ply)}
         >
-          {move.san}{' '}
+          {cropsFor(move)}
+          {move.san} {noteOf && <span className={styles.note}>{noteOf(move.ply - 1)}</span>}
           {doubts.includes(move.ply - 1) && (
             <span className={styles.doubt} title="Not sure of this move">
               ?<span className="visually-hidden"> not sure</span>

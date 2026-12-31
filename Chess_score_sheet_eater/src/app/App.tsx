@@ -1,10 +1,9 @@
 import { useState } from 'react';
 import { Navigate, Route, Routes } from 'react-router';
-import { BoardPage } from '../features/chessboard/BoardPage';
 import { HomePage } from '../features/home/HomePage';
 import { LabPage } from '../features/lab/LabPage';
 import { PgnPage } from '../features/sharing/PgnPage';
-import { ScanPage } from '../features/scan/ScanPage';
+import { ScanWorkspace } from '../features/scan/ScanWorkspace';
 import { memoryStore, type SavedGame, type Store } from '../services/storage';
 import { AppLayout } from './AppLayout';
 import { LibraryProvider } from './LibraryProvider';
@@ -25,8 +24,12 @@ export function App({ store: given, games = [] }: AppProps) {
         <Routes>
           <Route element={<AppLayout />}>
             <Route index element={<HomePage />} />
-            <Route path="scan" element={<ScanPage />} />
-            <Route path="board" element={<BoardPage />} />
+            {/* One element for these three, so that it stays when going from one to another. */}
+            <Route element={<ScanWorkspace />}>
+              <Route path="scan" element={null} />
+              <Route path="board" element={null} />
+              <Route path="send" element={null} />
+            </Route>
             <Route path="pgn" element={<PgnPage />} />
             <Route path="lab" element={<LabPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />

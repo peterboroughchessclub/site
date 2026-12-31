@@ -8,9 +8,10 @@
  * after it fit better. Blunders count against a move as well, also those that come after it: a piece
  * given away for nothing often means that an earlier move was read wrongly.
  */
-import { applyMove, createGame, positionStatus } from '../chess/game';
+import { applyMove, createGame } from '../chess/game';
 import { isSure } from './doubts';
 import { continueFrom, type Beginning, type ReconstructedMove, type Reconstruction } from './reconstruct';
+import { shareAfter, type WhiteShare } from './share-after';
 
 /** Losing this much of the expected point at once is odd. A lost pawn is less, a lost piece more. */
 const ODD_LOSS = 0.12;
@@ -30,8 +31,7 @@ const CLOSE = 3;
 export interface Judging<Game extends Reconstruction> {
   /** How many moves, from the first, are certain. */
   readonly known: number;
-  /** White's expected share of the point in this position, from 0 to 1. */
-  readonly whiteShare: (fen: string) => Promise<number>;
+  readonly whiteShare: WhiteShare;
   /** Searches for the rest of the game after these moves. */
   readonly search: (known: readonly string[]) => Promise<Game>;
   /** See `scoreBeginnings`. */
@@ -55,12 +55,8 @@ export async function lookAgain<Game extends Reconstruction>(
   const play = async (from: string, san: string) => {
     const played = applyMove(from, san);
     if (!played) return null;
-    const { fenAfter, color } = played;
-    const status = positionStatus(fenAfter);
-    if (status.kind === 'checkmate') return { fenAfter, share: 1 };
-    if (status.kind === 'draw') return { fenAfter, share: 0.5 };
-    const white = await whiteShare(fenAfter);
-    return { fenAfter, share: color === 'w' ? white : 1 - white };
+    const { fenAfter } = played;
+    return { fenAfter, share: await shareAfter(fenAfter, whiteShare) };
   };
 
   /** What the blunders in the next moves of a game cost it. */

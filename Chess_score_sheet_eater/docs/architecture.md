@@ -225,6 +225,10 @@ made a mistake.
 A `Candidate` is a legal move with all its spellings: `cxd5` might be written `cd`, `cd5` or `PxP`.
 `notation.ts` lists them for algebraic and descriptive notation.
 
+Some people write algebraic notation, but name the piece they take: `BxB`, `NxP`, `exP`. These are allowed on every algebraic
+sheet as `unusual` spellings, at a small cost, so that they do not take cells from the usual ones. Which pawn or bishop was taken
+follows from later moves, or else from the engine.
+
 This is the P(Image | Game) term in the brief, supplied directly. It also means the search
 never depends on the right answer having survived in a short list of OCR guesses. A model that
 outputs per-character probabilities (a CTC model, for example) can score any candidate string from a
@@ -282,6 +286,15 @@ among several: a clearly written blunder stays. A heavier weight for the engine 
 Stockfish looks at 5,000 positions at most, about 4 ms. That finds the same blunders as a look three times as long. The whole check
 ends after 30 seconds, or 8 after a correction, and keeps what it has.
 
+**A forgotten row** (`forgotten-row.ts`). The search can bridge one unwritten move, but not a row, because it would have to try a thousand
+pairs of moves at every cell. So it is done only where a cell clearly says something that is illegal there (`clashes`). Then every
+pair is tried at each place up to four rows before it, beginning with either side, and the cells after it decide. Often only one pair makes them
+legal, but its place stays open: before or after a move that has nothing to do with it. Stockfish leaves out what loses at once.
+
+- Both moves are always marked for checking, because the sheet does not hold them.
+- Up to three rows are found, one after another. Longer gaps cannot be tried out: four moves are a million combinations. The check
+  then says what the cell seems to say, and the user can add missing moves on the board, one by one.
+
 **The engine weighs what is left.** If a choice is still open, Stockfish looks briefly at the position after
 each option (`weigh-moves.ts`). Throwing away a won game makes a move 20 times less likely, but never
 impossible: people blunder. It has no say about moves that are clear, confirmed, or settled by the rest of the
@@ -330,28 +343,35 @@ On a computer that would only open a file chooser, so there `CameraDialog` shows
   focus close up, which was not measured.
 - **It needs https or localhost**, like offline use.
 
-## From photo to board without a button
+## Photo, board, send
 
-A new photo is read and searched by itself. If moves are in doubt, the first of them opens beside its handwriting, then the next, and
-after the last one the board follows. Without doubts the board comes at once. Six rules keep this from getting in the way:
+A scan has three steps, each with an address of its own, and a line at the top shows how far you are:
 
-- **Only news takes you to the board:** a new photo, or the last check. While you adjust the grid or send the sheet, the board is
-  updated, but you stay where you are.
+1. **Photo** (`/scan`, `PhotoView.tsx`): the photo, with the grid over it if you ask for it, and where a grid is put right.
+2. **Check moves** (`/board`, `ScanBoard.tsx`): the ordinary board, with the handwriting beside each move. A move in doubt is asked about
+   beside that same board, and the answer can also be played on it.
+3. **Send** (`/send`, `SendView.tsx`): the names, and sharing the sheet. It is not in the main menu, because it means nothing without a photo.
+
+**`ScanWorkspace.tsx` holds all three.** It stays when you go from one to another, so nothing is read twice, and reading goes on meanwhile.
+A game without a photo has only `BoardPage`, to which `ScanBoard` adds its parts.
+
+A new photo is read and searched by itself, and then the board comes with the first move in doubt. Six rules keep this from getting in the way:
+
+- **Only a new photo takes you to the board.** While you adjust the grid the board is updated, but you stay where you are.
 - **Nothing is delivered that is probably wrong as a whole**: no grid found, or two sheets of different games.
 - **A reopened scan does not overwrite the board**, where you may have changed the game since
   (`Decisions.delivered`).
-- **An outdated reading never counts.** While a photo or grid is changing, the old moves and their search are taken
-  away. If you go to the board before the new reading is done, the board says that its moves are the old ones.
-- **A move changed on the board is a correction too.** The later moves are read again from the photo, with that move
-  and all before it taken as right (`useRestOfScan.ts`). It can be undone. Without a photo, a changed move
-  simply replaces the rest, as before.
-- **Going back is immediate.** The cells and the last search are kept in memory. After a reload they are worked
-  out again from the saved photo.
+- **An outdated reading never counts.** While a photo or grid is changing, its search is stopped, and the board keeps the old moves until
+  the new ones are there.
+- **Another move on the board is a correction.** The later moves are read again from the photo, with that move
+  and all before it taken as right (`useGameReading.ts`). It can be undone. Without a photo, a changed move
+  simply replaces the rest.
+- **Going back is immediate.** The game that was found is saved with the scan. Only the cells are cut out again after a reload.
 
 ## One game at a time, and its photos
 
 The session holds the game that is open, and every screen shows that one. Scans are stored under the id of their game, so
-the Scan screen asks for the photos of the open game and can never show another's. Results that arrive late (moves or
+the workspace asks for the photos of the open game and can never show another's. Results that arrive late (moves or
 names) carry the id of their game, and the reducer ignores them if another is open by then.
 
 Photos of a deleted game are removed when the app next starts, because a deletion can be undone until then.

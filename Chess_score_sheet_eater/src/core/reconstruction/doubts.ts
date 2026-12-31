@@ -17,6 +17,6 @@ export function isSure({ probability }: ReconstructedMove): boolean {
  */
 export function doubtfulMoves(moves: readonly ReconstructedMove[], known: number): number[] {
   return moves.flatMap((move, index) =>
-    index >= known && !(isSure(move) && move.matchesInk) ? [index] : [],
+    index >= known && !(isSure(move) && move.matchesInk && !move.says) ? [index] : [],
   );
 }

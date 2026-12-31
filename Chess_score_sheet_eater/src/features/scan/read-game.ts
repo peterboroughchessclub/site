@@ -1,5 +1,5 @@
 /** From the cells of one or two sheets to the game they hold. Used beside the photo and on the board. */
-import { lookAgain } from '../../core/reconstruction/look-again';
+import { lookForRowsAgain } from '../../core/reconstruction/forgotten-row';
 import { weighMoves } from '../../core/reconstruction/weigh-moves';
 import { PositionJudge } from '../../services/position-judge';
 import { readCells } from '../../services/recognition/read-cells';
@@ -98,10 +98,11 @@ async function check(
   const stop = () => judge.close();
   signal.addEventListener('abort', stop, { once: true });
   try {
-    const judging = { known, whiteShare: judge.whiteShare, search: search.find, score: search.score };
+    const judging = { known, whiteShare: judge.whiteShare, search: search.find, score: search.score, rows: search.rows, clashes: search.clashes };
     const until = Date.now() + (known > 0 ? LONGEST_CHECK_AGAIN_MS : LONGEST_CHECK_MS);
-    const checked = await lookAgain(found, { ...judging, onProgress, isLate: () => Date.now() > until });
-    return await weighMoves(checked, judging);
+    const isLate = () => Date.now() > until;
+    const whole = await lookForRowsAgain(found, { ...judging, onProgress, isLate });
+    return await weighMoves(whole, judging);
   } catch (error) {
     if (!signal.aborted) console.error('The engine could not weigh the moves:', error);
     return found;

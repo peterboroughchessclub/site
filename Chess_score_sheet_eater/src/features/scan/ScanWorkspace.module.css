@@ -12,6 +12,12 @@
   gap: 0.75rem 1rem;
 }
 
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
 .hint,
 .tips {
   color: var(--text-muted);
@@ -19,11 +25,6 @@
 
 .tips {
   max-width: 60ch;
-}
-
-.actions {
-  display: flex;
-  gap: 0.5rem;
 }
 
 .columns {
@@ -80,12 +81,26 @@
   margin-block: 0.5rem;
 }
 
-.second {
+.aside {
   display: grid;
-  gap: 0.5rem;
-  margin-top: 1rem;
-  padding: 0.75rem;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+}
+
+.card {
+  display: grid;
+  gap: 0.625rem;
+  padding: 0.875rem;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius);
+}
+
+.card h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.next {
+  border-color: var(--ink);
 }

@@ -55,6 +55,13 @@ export interface SharedSheet {
   /** Random, and the same for all sheets by one person. Null if someone else wrote it. */
   readonly writer: string | null;
   readonly permission: 'own' | 'given';
+  /** Only if someone confirmed that both players allow it. An empty name was not given. */
+  readonly names?: PlayerNames;
+}
+
+export interface PlayerNames {
+  readonly white: string;
+  readonly black: string;
 }
 
 interface Box extends Point {
@@ -135,9 +142,11 @@ interface SheetFacts {
   readonly sheet: number;
   readonly cells: readonly { readonly number: number; readonly side: Side }[];
   readonly writer: string | null;
+  /** Null without permission for them. */
+  readonly names: PlayerNames | null;
 }
 
-export function describeSheet({ moves, sheet, cells, ...facts }: SheetFacts): SharedSheet {
+export function describeSheet({ moves, sheet, cells, names, ...facts }: SheetFacts): SharedSheet {
   const held: Record<string, number> = {};
   const unlike: string[] = [];
   moves.forEach((move, ply) => {
@@ -155,6 +164,7 @@ export function describeSheet({ moves, sheet, cells, ...facts }: SheetFacts): Sh
     cells: held,
     unlike,
     permission: facts.writer === null ? 'given' : 'own',
+    ...(names ? { names } : {}),
   };
 }
 
@@ -186,6 +196,8 @@ const ID = /^[0-9a-f]{32}$/;
 const DATE = /^\d{4}-\d\d-\d\d$/;
 const SAN = /^(O-O(-O)?|[KQRBN]?[a-h]?[1-8]?x?[a-h][1-8](=[QRBN])?)[+#]?$/;
 const CELL = /^\d{1,3}[wb]$/;
+/** Any script, but nothing invisible. */
+const NAME = /^[^\p{C}\p{Zl}\p{Zp}<>]{0,80}$/u;
 
 export const isId = (value: unknown): value is string => typeof value === 'string' && ID.test(value);
 
@@ -214,6 +226,9 @@ function checkSheet(value: unknown): SharedSheet | null {
   const fits = ([cell, ply]: [string, unknown]) =>
     CELL.test(cell) && Number.isInteger(ply) && Number(ply) >= 0 && Number(ply) < moves.length;
   if ((held.length === 0 && result === 'right') || !held.every(fits)) return null;
+  const given = (value as Record<string, unknown>)['names'];
+  const names = given === undefined ? undefined : checkNames(given);
+  if (names === null) return null;
   if (!Array.isArray(unlike) || !unlike.every((cell) => typeof cell === 'string' && cell in cells)) return null;
   return {
     version: VERSION,
@@ -229,7 +244,15 @@ function checkSheet(value: unknown): SharedSheet | null {
     unlike: unlike as string[],
     writer,
     permission: writer === null ? 'given' : 'own',
+    ...(names ? { names } : {}),
   };
+}
+
+function checkNames(value: unknown): PlayerNames | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const { white, black } = value as Record<string, unknown>;
+  const isName = (name: unknown): name is string => typeof name === 'string' && NAME.test(name);
+  return isName(white) && isName(black) && white + black !== '' ? { white, black } : null;
 }
 
 function blocksIn(form: FormChoice | null): number {

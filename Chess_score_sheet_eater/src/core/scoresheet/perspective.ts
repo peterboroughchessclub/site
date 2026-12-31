@@ -13,7 +13,7 @@ export function applyTransform(m: Matrix3, { x, y }: Point): Point {
 }
 
 /** The transform `second` after `first`. */
-export function compose(second: Matrix3, first: Matrix3): Matrix3 {
+function compose(second: Matrix3, first: Matrix3): Matrix3 {
   const at = (m: Matrix3, row: number, column: number) => m[row * 3 + column] ?? 0;
   return Array.from({ length: 9 }, (_, index) => {
     const row = Math.floor(index / 3);

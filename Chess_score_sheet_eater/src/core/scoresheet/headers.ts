@@ -14,7 +14,7 @@ export interface Box {
   readonly height: number;
 }
 
-export interface Header {
+interface Header {
   readonly id: string;
   /** Where the label is expected, and what it looks like. */
   readonly label: Box;

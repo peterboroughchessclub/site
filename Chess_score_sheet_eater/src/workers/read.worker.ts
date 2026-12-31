@@ -1,6 +1,7 @@
 /** Runs the handwriting model with ONNX Runtime Web, on its own thread. */
 import * as ort from 'onnxruntime-web/wasm';
 import wasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url';
+import { messageOf } from '../core/message-of';
 import { CLASSES, INK_HEIGHT, INK_WIDTH, POSITIONS, prepareInk } from '../core/recognition/ink-reading';
 import type { ReadReply, ReadRequest } from '../services/recognition/messages';
 
@@ -35,6 +36,6 @@ self.onmessage = async ({ data: { modelUrl, cells } }: MessageEvent<ReadRequest>
     reply({ type: 'read', scores });
   } catch (error) {
     console.error('Reading worker error:', error);
-    reply({ type: 'failed', error: error instanceof Error ? error.message : String(error) });
+    reply({ type: 'failed', error: messageOf(error) });
   }
 };

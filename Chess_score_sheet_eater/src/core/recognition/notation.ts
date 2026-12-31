@@ -20,6 +20,8 @@ export const NOTATIONS: readonly Notation[] = ['algebraic', 'descriptive'];
 export interface Candidate {
   readonly san: string;
   readonly spellings: readonly string[];
+  /** Spellings that few people use here, so another move with a usual one goes first. */
+  readonly unusual: readonly string[];
 }
 
 /** Every legal move in a position, with its spellings in one notation. */
@@ -32,7 +34,12 @@ export function candidateFor(move: LegalMove, notation: Notation): Candidate {
   if (move.castles) bodies = [move.castles === 'short' ? 'O-O' : 'O-O-O'];
   else bodies = notation === 'algebraic' ? algebraic(move) : descriptive(move);
   const marks = checkMarks(move);
-  return { san: move.san, spellings: bodies.flatMap((body) => marks.map((mark) => body + mark)) };
+  const marked = (texts: readonly string[]) => texts.flatMap((text) => marks.map((mark) => text + mark));
+  return {
+    san: move.san,
+    spellings: marked(bodies),
+    unusual: notation === 'algebraic' ? marked(namingWhatIsTaken(move)) : [],
+  };
 }
 
 /** Many people leave out the check sign, or write it their own way. */
@@ -62,6 +69,15 @@ function algebraic(move: LegalMove): string[] {
     ...['', fromFile, fromRank].flatMap((origin) => captures.map((sign) => `${piece}${origin}${sign}${move.to}`)),
     `${piece}${move.to}(${fromFile})`,
   ];
+}
+
+/** Some people name the piece they take, not its square, though all else is algebraic: BxB, NxP, exP. */
+function namingWhatIsTaken(move: LegalMove): string[] {
+  const { piece, captured, from } = move;
+  if (!captured) return [];
+  const movers = piece === 'P' ? ['P', from.charAt(0)] : [piece];
+  const texts = promotions(move, movers.map((mover) => `${mover}x${captured}`));
+  return move.enPassant ? texts.flatMap((text) => [text, `${text}ep`]) : texts;
 }
 
 /** What stands on each file at the start, without and with its side of the board. */

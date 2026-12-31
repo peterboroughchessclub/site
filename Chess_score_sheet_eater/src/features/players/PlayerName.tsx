@@ -1,6 +1,7 @@
 import { useId } from 'react';
 import { useLibrary } from '../../app/library-context';
 import { useSession, useSessionDispatch } from '../../app/session-context';
+import { tagOf } from '../../core/chess/game';
 import { knownNames } from './known-names';
 import styles from './PlayerName.module.css';
 
@@ -17,11 +18,11 @@ export function PlayerName({ color }: { color: 'White' | 'Black' }) {
       <input
         className={styles.name}
         aria-label={`${color}'s name`}
-        placeholder={color}
+        placeholder={`${color}: type a name`}
         autoComplete="off"
         spellCheck={false}
         list={listId}
-        value={name === '?' ? '' : (name ?? '')}
+        value={tagOf(game, color)}
         // PGN writes an unknown value as "?".
         onChange={({ target }) => dispatch({ type: 'tagChanged', tag: color, value: target.value || '?' })}
         onKeyDown={(event) => {

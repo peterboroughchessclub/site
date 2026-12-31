@@ -1,0 +1,196 @@
+/**
+ * Finds a row that a player forgot to write: a move by each side.
+ *
+ * The sign is a cell that clearly says something illegal. The search then takes it for a slip, or for another move that
+ * looks a little like it. So this tries every pair of moves in each place shortly before it, and looks whether the cells
+ * make sense again.
+ *
+ * The sheet can show that a row is missing, but often not where, and never what was played: many moves fit
+ * equally well. An engine leaves out the blunders. What remains is a guess, so both moves are always left for
+ * someone to check.
+ */
+import { applyMove, createGame } from '../chess/game';
+import { lookAgain, type Judging } from './look-again';
+import {
+  continueFrom,
+  ROW_ALLOWANCE,
+  type Clash,
+  type ForgottenRows,
+  type Option,
+  type ReconstructedMove,
+  type Reconstruction,
+} from './reconstruct';
+import { shareAfter } from './share-after';
+
+/** How many moves before the one that makes no sense the row may be missing: four rows. */
+const FURTHEST = 8;
+/** How much worse the next few cells may fit with a row, as a log-likelihood, for it to be tried on the whole game. */
+const HARDLY = 2;
+/**
+ * How much better the whole game must fit before a row is added. Forgotten rows are rare, and with less than this
+ * a cell or two that were misread explain it equally well.
+ */
+const ENOUGH = 4;
+/** Rows that fit this much worse than the best are not worth the engine's time. */
+const EQUAL = 1.5;
+/** The cost of losing a won game in one move, as a negative log-probability. */
+const BLUNDER = 6;
+/** How many rows the engine looks at, with a few positions for each. */
+const MOST_SHOWN = 60;
+const MOST_OPTIONS = 4;
+/** With clashes weaker than this together, a forgotten row cannot be the better explanation. */
+const WORTH_A_ROW = 6;
+/** A clash as strong as this is hardly ever a misreading. */
+const WORTH_SAYING = 6;
+/** At how many suspect moves to look, for each row. The first time only at the clearest, because it takes seconds. */
+const MOST_CLASHES = 3;
+/** Someone who forgets more rows than this has to fill them in. */
+const MOST_FORGOTTEN = 3;
+/** Even the likeliest guess is only a guess. */
+const MOST_SURE = 0.5;
+
+interface Seeking<Game extends Reconstruction> extends Judging<Game> {
+  /** See `GameSearch.clashes`. */
+  readonly clashes: (game: Pick<Reconstruction, 'moves'>) => Promise<readonly Clash[]>;
+  /** See `GameSearch.forgottenRows`. */
+  readonly rows: (game: Pick<Reconstruction, 'moves'>, ply: number, trouble: number) => Promise<ForgottenRows>;
+}
+
+/** Whether neither this move nor the next one is on a sheet. */
+export function isForgottenRow(moves: readonly ReconstructedMove[], ply: number): boolean {
+  return [moves[ply], moves[ply + 1]].every((move) => move?.cells.every((cell) => cell === null));
+}
+
+/** Weighs odd moves again, and finds forgotten rows. */
+export async function lookForRowsAgain<Game extends Reconstruction>(found: Game, seeking: Seeking<Game>): Promise<Game> {
+  // Rows first: a second look may explain away the only move that shows that one is missing.
+  const whole = await findForgottenRows(found, seeking, 1);
+  if (whole.moves.some((_, ply) => isForgottenRow(whole.moves, ply))) return withSaid(whole, seeking);
+  const seen = await lookAgain(found, seeking);
+  return withSaid(await findForgottenRows(seen, seeking, MOST_CLASHES), seeking);
+}
+
+async function findForgottenRows<Game extends Reconstruction>(
+  found: Game,
+  seeking: Seeking<Game>,
+  most: number,
+): Promise<Game> {
+  let game = found;
+  /** The moves before this one are settled. */
+  let from = seeking.known;
+  for (let count = 0; count < MOST_FORGOTTEN && !seeking.isLate?.(); count++) {
+    const { moves } = game;
+    const clashes = (await seeking.clashes(game)).filter(
+      // Rows that were found already are no trouble.
+      ({ ply }) => ply >= from && !isForgottenRow(moves, ply) && !isForgottenRow(moves, ply - 1),
+    );
+    const near = (ply: number) => clashes.filter((own) => Math.abs(own.ply - ply) <= FURTHEST);
+    const suspects = clashes
+      .filter(({ ply }) => near(ply).reduce((sum, { strength }) => sum + strength, 0) > WORTH_A_ROW)
+      .sort((a, b) => b.strength - a.strength)
+      .slice(0, most);
+    let row: { game: Game; ply: number } | null = null;
+    for (const { ply } of suspects) row ??= await findRow(game, from, ply, seeking);
+    if (!row) break;
+    from = row.ply + 2;
+    // The moves after it were odd only because it was missing.
+    game = await lookAgain(row.game, { ...seeking, known: from });
+  }
+  return game;
+}
+
+/** Notes where a cell still says something impossible, because then only the player knows what is missing. */
+async function withSaid<Game extends Reconstruction>(game: Game, { clashes, known }: Seeking<Game>): Promise<Game> {
+  let { moves } = game;
+  for (const { ply, says, strength } of await clashes(game)) {
+    const move = moves[ply];
+    if (move && says !== null && ply >= known && strength > WORTH_SAYING) moves = moves.with(ply, { ...move, says });
+  }
+  return { ...game, moves };
+}
+
+async function findRow<Game extends Reconstruction>(
+  game: Game,
+  known: number,
+  trouble: number,
+  { whiteShare, search, rows, isLate = () => false }: Seeking<Game>,
+): Promise<{ game: Game; ply: number } | null> {
+  const tried: { ply: number; moves: readonly [string, string]; value: number }[] = [];
+  for (let ply = trouble; ply >= Math.max(known, trouble - FURTHEST) && !isLate(); ply--) {
+    const { without, rows: found } = await rows(game, ply, trouble);
+    for (const { moves, score } of found) {
+      // Places differ in how many cells come after them, so only what is gained can be compared.
+      const value = score - without;
+      if (value > -HARDLY) tried.push({ ply, moves, value });
+    }
+  }
+  if (tried.length === 0) return null;
+  const top = Math.max(...tried.map(({ value }) => value));
+  const likely = tried.filter(({ value }) => value > top - EQUAL).sort((a, b) => b.value - a.value);
+
+  const sansBefore = (ply: number) => game.moves.slice(0, ply).map(({ san }) => san);
+  const [likeliest] = likely;
+  if (!likeliest) return null;
+  // On most sheets no row is missing. This shows it before the engine has to look at anything.
+  const trial = await search([...sansBefore(likeliest.ply), ...likeliest.moves]);
+  if (trial.score + ROW_ALLOWANCE + EQUAL < game.score + ENOUGH) return null;
+
+  const fens = [createGame().startFen];
+  for (const { san } of game.moves) {
+    const played = applyMove(fens.at(-1) ?? '', san);
+    if (!played) break;
+    fens.push(played.fenAfter);
+  }
+  const judged: typeof tried = [];
+  for (const row of likely.slice(0, MOST_SHOWN)) {
+    if (isLate()) break;
+    let fen = fens[row.ply] ?? '';
+    // The moves on the sheet after it show whether the row makes sense where it is.
+    const next = game.moves.slice(row.ply, trouble + 1).map(({ san }) => san);
+    let before = 1 - (await shareAfter(fen, whiteShare));
+    let lost = 0;
+    for (const san of [...row.moves, ...next]) {
+      const played = applyMove(fen, san);
+      if (!played) break;
+      fen = played.fenAfter;
+      const share = await shareAfter(fen, whiteShare);
+      lost += Math.max(0, before - share);
+      before = 1 - share;
+    }
+    judged.push({ ...row, value: row.value - BLUNDER * lost });
+  }
+  const best = judged.reduce<(typeof judged)[number] | null>((a, b) => (a && a.value >= b.value ? a : b), null);
+  if (!best) return null;
+
+  const { ply } = best;
+  const again = await search([...sansBefore(ply), ...best.moves]);
+  if (again.score + ROW_ALLOWANCE < game.score + ENOUGH || !isForgottenRow(again.moves, ply)) return null;
+  const here = judged.filter((row) => row.ply === ply);
+  const [first, second] = best.moves;
+  const moves = continueFrom(game.moves, ply, again.moves).map((move, index) => {
+    if (index === ply) return guessed(move, first, share(here, ({ moves: [san] }) => san));
+    const after = here.filter((row) => row.moves[0] === first);
+    return index === ply + 1 ? guessed(move, second, share(after, ({ moves: [, san] }) => san)) : move;
+  });
+  return { game: { ...again, moves }, ply };
+}
+
+/** The probability of each move, by the best row that has it. Otherwise a move that fits any answer would win. */
+function share<Row extends { readonly value: number }>(rows: readonly Row[], sanOf: (row: Row) => string): Option[] {
+  const values = new Map<string, number>();
+  for (const row of rows) values.set(sanOf(row), Math.max(values.get(sanOf(row)) ?? -Infinity, row.value));
+  const top = Math.max(...values.values());
+  const total = [...values.values()].reduce((sum, value) => sum + Math.exp(value - top), 0);
+  return [...values]
+    .map(([san, value]) => ({ san, probability: Math.exp(value - top) / total }))
+    .sort((a, b) => b.probability - a.probability);
+}
+
+function guessed(move: ReconstructedMove, san: string, options: readonly Option[]): ReconstructedMove {
+  const own = options.find((option) => option.san === san)?.probability ?? 0;
+  return {
+    ...move,
+    probability: Math.min(MOST_SURE, own),
+    alternatives: options.filter((option) => option.san !== san).slice(0, MOST_OPTIONS),
+  };
+}

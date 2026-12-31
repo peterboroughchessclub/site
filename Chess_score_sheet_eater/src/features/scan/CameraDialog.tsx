@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { messageOf } from '../../core/message-of';
 import { Button } from '../../components/Button';
 import { Notice } from '../../components/Notice';
 import {
@@ -14,8 +15,6 @@ interface CameraDialogProps {
   onPhoto: (photo: File) => void;
   onClose: () => void;
 }
-
-const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /** Shows what the computer's camera sees. The camera is on only while this is on screen. */
 export function CameraDialog({ onPhoto, onClose }: CameraDialogProps) {

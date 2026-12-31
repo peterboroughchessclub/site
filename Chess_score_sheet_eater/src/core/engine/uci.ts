@@ -20,7 +20,7 @@ export interface SearchInfo {
   readonly pv: readonly string[];
 }
 
-export type UciMessage =
+type UciMessage =
   | { readonly type: 'uciok' }
   | { readonly type: 'readyok' }
   | { readonly type: 'bestmove' }

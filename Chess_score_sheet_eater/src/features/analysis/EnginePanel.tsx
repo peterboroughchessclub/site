@@ -1,5 +1,6 @@
 import { Button } from '../../components/Button';
 import { Notice } from '../../components/Notice';
+import { Toggle } from '../../components/Toggle';
 import { formatLine, formatScore } from '../../core/engine/evaluation';
 import type { EngineState } from '../../services/engine-client';
 import { LIMITS, LINE_COUNTS, type EngineSettings } from './engine-settings';
@@ -17,14 +18,9 @@ export function EnginePanel({ engine, settings, gameOver, onChange }: EnginePane
   return (
     <section className={styles.panel} aria-label="Engine">
       <div className={styles.header}>
-        <label className={styles.toggle}>
-          <input
-            type="checkbox"
-            checked={settings.enabled}
-            onChange={(event) => onChange({ enabled: event.target.checked })}
-          />
+        <Toggle checked={settings.enabled} onChange={(enabled) => onChange({ enabled })}>
           Stockfish
-        </label>
+        </Toggle>
         {settings.enabled && (
           <span className={styles.progress}>
             {status === 'loading' && 'Loading…'}
