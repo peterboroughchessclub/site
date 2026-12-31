@@ -4,7 +4,8 @@ import { newId, useLibrary } from '../../app/library-context';
 import { useSession, useSessionDispatch } from '../../app/session-context';
 import { Button } from '../../components/Button';
 import { Notice } from '../../components/Notice';
-import { createGame, fenAtPly, playersOf, type Game } from '../../core/chess/game';
+import { createGame, detailsOf, fenAtPly, playersOf, type Game } from '../../core/chess/game';
+import { listDetails } from '../../core/chess/game-details';
 import { importPgn } from '../../core/chess/pgn';
 import { SAMPLE_GAMES } from '../../core/chess/sample-games';
 import type { SavedGame } from '../../services/storage';
@@ -136,8 +137,11 @@ export function HomePage() {
 
 function describe({ game, savedAt }: SavedGame): string {
   const count = Math.ceil(game.moves.length / 2);
-  const date = new Date(savedAt).toLocaleDateString(undefined, { dateStyle: 'medium' });
+  const saved = new Date(savedAt).toLocaleDateString(undefined, { dateStyle: 'medium' });
   // Only a game with a photo is saved without moves.
-  if (count === 0) return `Photo not read yet, ${date}`;
-  return `${count} ${count === 1 ? 'move' : 'moves'}, ${date}`;
+  if (count === 0) return `Photo not read yet, ${saved}`;
+  const details = detailsOf(game);
+  const moves = `${count} ${count === 1 ? 'move' : 'moves'}`;
+  // When it was played says more than when it was saved.
+  return [listDetails(details), moves, !details.date && saved].filter(Boolean).join(', ');
 }

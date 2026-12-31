@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
+import type { GameDetails } from '../../src/core/chess/game-details';
 import { FORMS, movesOnly, UNIT_SQUARE, type Quad } from '../../src/core/scoresheet/layout';
 import { describeSheet, packSheet, sharedArea, unpackSheet } from '../../src/core/scoresheet/shared-sheet';
 
 const [form] = FORMS;
+const UNKNOWN: GameDetails = { date: '', event: '', result: '*' };
 const id = '0123456789abcdef0123456789abcdef';
 
-function description(writer: string | null = id, names: { white: string; black: string } | null = null) {
+function description(writer: string | null = id, names: { white: string; black: string } | null = null, game = UNKNOWN, feedback = '') {
   const move = (san: string, cell: number | null, matchesInk = true) => ({
     san,
     cells: [cell],
@@ -29,6 +31,8 @@ function description(writer: string | null = id, names: { white: string; black: 
     ],
     writer,
     names,
+    game,
+    feedback,
   });
 }
 
@@ -52,6 +56,25 @@ describe('a verified sheet', () => {
     expect(unpackSheet(await pack(named))?.sheet.names).toEqual({ white: 'Zoë "Z" O’Neil', black: '' });
     const wrong = ['Anna', { white: 'Anna' }, { white: '', black: '' }, { white: 'a\nb', black: '' }, { white: '<b>', black: '' }];
     for (const names of wrong) expect(unpackSheet(await pack({ ...named, names }))).toBeNull();
+  });
+
+  it('has what is known of the game', async () => {
+    expect(description()).not.toHaveProperty('game');
+    const game: GameDetails = { date: '2026-12-05', event: 'Club cup', result: '1/2-1/2' };
+    const known = description(id, null, game);
+    expect(unpackSheet(await pack(known))?.sheet.game).toEqual(game);
+    const wrong = ['draw', UNKNOWN, { ...game, date: '5 December' }, { ...game, date: '2026-13-01' }, { ...game, event: 'a\nb' }, { ...game, result: 'toString' }];
+    for (const change of wrong) expect(unpackSheet(await pack({ ...known, game: change }))).toBeNull();
+  });
+
+  it('has what the sender says about it, without anything invisible', async () => {
+    expect(description(id, null, UNKNOWN, ' \n ')).not.toHaveProperty('feedback');
+    const said = description(id, null, UNKNOWN, 'Row 3 → missed 🙂\u202e\nMove 14 is <Nf3>\u001b');
+    expect(said.feedback).toBe('Row 3 → missed 🙂 \nMove 14 is <Nf3>');
+    expect(unpackSheet(await pack(said))?.sheet).toEqual(said);
+    for (const feedback of ['', 7, 'x'.repeat(1001), 'a\u001b[2J']) {
+      expect(unpackSheet(await pack({ ...said, feedback }))).toBeNull();
+    }
   });
 
   it('keeps nothing that does not belong, and refuses what does not fit', async () => {

@@ -2,6 +2,7 @@
  * Sends verified sheets to the upload service in `server`, and remembers them so that they
  * can be deleted there. Without VITE_SHEETS_URL there is no service, and nothing is sent.
  */
+import type { GameDetails } from '../core/chess/game-details';
 import type { PlayerNames } from '../core/scoresheet/shared-sheet';
 
 const SERVICE = import.meta.env.VITE_SHEETS_URL as string | undefined;
@@ -22,6 +23,10 @@ export interface SentSheet {
   readonly moves?: string;
   /** The names that were sent, if any. */
   readonly names?: PlayerNames;
+  /** What was sent of the date, competition and result. Missing for sheets sent before that was possible. */
+  readonly details?: GameDetails;
+  /** So that an update does not lose it. */
+  readonly feedback?: string;
 }
 
 /** 32 random hexadecimal digits. Unlike `crypto.randomUUID`, it also works without https. */

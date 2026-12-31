@@ -410,6 +410,11 @@ On two real sheets every move and probability stayed exactly the same, and on fi
 - **The grid is lined up with plain loops** over the pixels: a fifth to a third less time for most photos.
 - What remains is mostly OpenCV and the handwriting model, which are WebAssembly already, and the rules of chess.
 
+### Afterwards: details of the game, and comments
+People can fill in the competition, date and result when they send a sheet. These go in the PGN and the list of games, and are shared with
+the sheet; permission is asked for exactly what is filled in. They can also say what went wrong. That is for improving the app only: it
+stays private, and `update.py review` and `feedback` show it.
+
 ### Not built
 - Marking blunders and critical moments across a whole game, and side variations. Stockfish analyses one
   position at a time.

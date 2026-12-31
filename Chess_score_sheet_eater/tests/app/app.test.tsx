@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -160,6 +160,16 @@ describe('PGN screen', () => {
     const user = renderApp('/pgn');
     await user.type(screen.getByLabelText('White'), 'Ann');
     expect(screen.getByLabelText('PGN preview')).toHaveTextContent('[White "Ann"]');
+  });
+
+  it('has the competition and date, which can be taken out again', async () => {
+    const user = renderApp('/pgn');
+    await user.type(screen.getByLabelText('Competition'), 'Club cup');
+    fireEvent.change(screen.getByLabelText('Date played'), { target: { value: '2026-12-05' } });
+    expect(screen.getByLabelText('PGN preview')).toHaveTextContent('[Event "Club cup"]');
+    expect(screen.getByLabelText('PGN preview')).toHaveTextContent('[Date "2026.12.05"]');
+    fireEvent.change(screen.getByLabelText('Date played'), { target: { value: '' } });
+    expect(screen.getByLabelText('PGN preview')).toHaveTextContent('[Date "????.??.??"]');
   });
 });
 

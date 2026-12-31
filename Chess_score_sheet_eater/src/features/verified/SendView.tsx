@@ -2,11 +2,12 @@ import { useNavigate } from 'react-router';
 import { useSession } from '../../app/session-context';
 import { Button } from '../../components/Button';
 import { Notice } from '../../components/Notice';
-import { tagOf } from '../../core/chess/game';
+import { detailsOf, tagOf } from '../../core/chess/game';
 import type { FoundGame } from '../../services/reconstruction/messages';
 import { canSend } from '../../services/shared-sheets';
 import { PlayersSection } from '../players/PlayersSection';
 import type { NameStatus } from '../players/useNameReading';
+import { GameFields } from '../sharing/GameFields';
 import { SheetBar } from '../scan/PhotoView';
 import type { Sheet } from '../scan/useSheets';
 import { VerifiedSheet } from './VerifiedSheet';
@@ -51,6 +52,15 @@ export function SendView(props: SendViewProps) {
             </Notice>
           )}
           <PlayersSection images={sheets[0]?.reading.names ?? null} status={props.nameStatus} onRead={props.onReadNames} />
+          <section className={styles.section}>
+            <h2>The game</h2>
+            <p className={styles.hint}>
+              Fill in what you know. It goes in your PGN and your list of games, and is shared with the sheet if you send it.
+            </p>
+            <div className={styles.fields}>
+              <GameFields />
+            </div>
+          </section>
           <SheetBar count={sheets.length} shown={shown} onShow={props.onShow} />
           <VerifiedSheet
             key={sheet.id}
@@ -59,6 +69,7 @@ export function SendView(props: SendViewProps) {
             sheet={sheet}
             found={found}
             names={{ white: tagOf(game, 'White').trim(), black: tagOf(game, 'Black').trim() }}
+            details={detailsOf(game)}
             doubts={doubts.length}
             onSentChange={props.onSentChange}
           />

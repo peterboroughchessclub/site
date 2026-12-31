@@ -8,6 +8,8 @@
  */
 import { Chess, DEFAULT_POSITION, type Color, type PieceSymbol, type Square } from 'chess.js';
 
+import { isDate, LONGEST_EVENT, type GameDetails } from './game-details';
+
 export type { Color, Square };
 export type PromotionPiece = Extract<PieceSymbol, 'q' | 'r' | 'b' | 'n'>;
 export type GameResult = '1-0' | '0-1' | '1/2-1/2' | '*';
@@ -164,4 +166,16 @@ export function moveRows(game: Game): MoveRow[] {
 export function tagOf({ tags }: Game, tag: string): string {
   const value = tags[tag] ?? '';
   return value === '?' ? '' : value;
+}
+
+/** The date as a browser writes it, or nothing if any part of it is unknown. PGN has dots in it. */
+export function dateOf({ tags }: Game): string {
+  const date = (tags['Date'] ?? '').replaceAll('.', '-');
+  return isDate(date) ? date : '';
+}
+
+/** Text from a PGN can be of any length, and hold characters that nobody sees. */
+export function detailsOf(game: Game): GameDetails {
+  const event = tagOf(game, 'Event').replace(/[\p{C}\p{Zl}\p{Zp}<>]+/gu, ' ').trim();
+  return { date: dateOf(game), event: Array.from(event).slice(0, LONGEST_EVENT).join(''), result: game.result };
 }

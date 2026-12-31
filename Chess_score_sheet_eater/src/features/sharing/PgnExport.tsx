@@ -2,22 +2,14 @@ import { useState } from 'react';
 import { useSession, useSessionDispatch } from '../../app/session-context';
 import { Button } from '../../components/Button';
 import { Notice } from '../../components/Notice';
-import { tagOf, type GameResult } from '../../core/chess/game';
+import { tagOf } from '../../core/chess/game';
 import { exportPgn } from '../../core/chess/pgn';
 import { downloadText } from './download';
+import { GameFields } from './GameFields';
 import styles from './PgnPage.module.css';
-
-const EDITABLE_TAGS = ['White', 'Black', 'Event', 'Site'] as const;
-const RESULTS: Readonly<Record<GameResult, string>> = {
-  '*': 'Not known',
-  '1-0': 'White won',
-  '0-1': 'Black won',
-  '1/2-1/2': 'Draw',
-};
 
 export function PgnExport() {
   const { game } = useSession();
-  const dispatch = useSessionDispatch();
   // Remembers which text was copied, so the message goes away once the PGN changes.
   const [copy, setCopy] = useState<{ pgn: string; ok: boolean } | null>(null);
   const pgn = exportPgn(game);
@@ -47,36 +39,10 @@ export function PgnExport() {
     <section className={styles.panel}>
       <h2>Export the current game</h2>
       <div className={styles.fields}>
-        {EDITABLE_TAGS.map((tag) => (
-          <div key={tag}>
-            <label htmlFor={`tag-${tag}`}>{tag}</label>
-            <input
-              id={`tag-${tag}`}
-              autoComplete="off"
-              value={tagOf(game, tag)}
-              // PGN writes an unknown value as "?".
-              onChange={(event) =>
-                dispatch({ type: 'tagChanged', tag, value: event.target.value || '?' })
-              }
-            />
-          </div>
-        ))}
-        <div>
-          <label htmlFor="result">Result</label>
-          <select
-            id="result"
-            value={game.result}
-            onChange={(event) =>
-              dispatch({ type: 'resultChanged', result: event.target.value as GameResult })
-            }
-          >
-            {Object.entries(RESULTS).map(([result, name]) => (
-              <option key={result} value={result}>
-                {name}
-              </option>
-            ))}
-          </select>
-        </div>
+        <TagField tag="White" />
+        <TagField tag="Black" />
+        <GameFields />
+        <TagField tag="Site" />
       </div>
       <pre className={styles.preview} aria-label="PGN preview" tabIndex={0}>
         {pgn}
@@ -100,5 +66,22 @@ export function PgnExport() {
           </Notice>
         ))}
     </section>
+  );
+}
+
+function TagField({ tag }: { tag: string }) {
+  const { game } = useSession();
+  const dispatch = useSessionDispatch();
+  return (
+    <div>
+      <label htmlFor={`tag-${tag}`}>{tag}</label>
+      <input
+        id={`tag-${tag}`}
+        autoComplete="off"
+        value={tagOf(game, tag)}
+        // PGN writes an unknown value as "?".
+        onChange={({ target }) => dispatch({ type: 'tagChanged', tag, value: target.value || '?' })}
+      />
+    </div>
   );
 }

@@ -1,12 +1,12 @@
 import { Chess, DEFAULT_POSITION } from 'chess.js';
 import { messageOf } from '../message-of';
-import type { Game, GameResult, PlayedMove } from './game';
+import type { Game, PlayedMove } from './game';
+import { isResult } from './game-details';
 
 export type PgnImport =
   | { readonly ok: true; readonly game: Game; readonly warnings: readonly string[] }
   | { readonly ok: false; readonly error: string };
 
-const RESULTS: readonly string[] = ['1-0', '0-1', '1/2-1/2', '*'];
 /** Tags represented by dedicated fields on Game. */
 const STRUCTURAL_TAGS = new Set(['Result', 'SetUp', 'FEN']);
 const TAG_LINE = /^\s*\[\s*\w+\s+"/;
@@ -73,10 +73,6 @@ export function exportPgn(game: Game): string {
     if (move.comment) chess.setComment(move.comment);
   }
   return chess.pgn({ maxWidth: 80 });
-}
-
-function isResult(value: string | undefined): value is GameResult {
-  return value !== undefined && RESULTS.includes(value);
 }
 
 /** A new game starts at a tag line that follows move text. */

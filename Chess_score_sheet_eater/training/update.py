@@ -10,6 +10,7 @@
     python training/update.py train                   make a new reader, and compare it with the present one
     python training/update.py accept                  put the new reader in the app
     python training/update.py status                  what is waiting, and what is used for what
+    python training/update.py feedback                everything that people said about their sheets
 """
 
 import argparse
@@ -235,9 +236,27 @@ def review() -> None:
             print("  Look well at:", "; ".join(odd))
         if sheet.get("names"):
             print("  Has the players' names, with their permission to publish them. A test sheet's PGN will show them.")
+        if sheet.get("game"):
+            print("  The game:", ", ".join(value for value in sheet["game"].values() if value not in ("", "*")))
+        if sheet.get("feedback"):
+            print("  THE SENDER SAYS (private, so do not publish it):", indented(sheet["feedback"]), sep="\n")
         print(f"  Look at {path.with_suffix('.jpg').relative_to(ROOT)}: no names or anything else private?")
         if looked["cells"]:
             print(f"  Look at {path.with_suffix('.cells.png').relative_to(ROOT)}: does each cell say what is under it?")
+
+
+def indented(text: str) -> str:
+    return "\n".join(f"    | {line}" for line in text.split("\n"))
+
+
+def feedback() -> None:
+    """Of sheets that are waiting, and of those in use. It goes when its sheet goes."""
+    said = {f"{path.stem}, waiting": read(path)[0].get("feedback") for path in INCOMING.glob("*.scoresheet")}
+    said |= {path.name.split(".")[0]: path.read_text(encoding="utf8") for path in SHEETS.glob("sheet-*.feedback.txt")}
+    found = {name: text for name, text in said.items() if text}
+    for name, text in sorted(found.items()):
+        print(f"\n{name}", indented(text), sep="\n")
+    print(f"\n{len(found)} sheets with something said about them.")
 
 
 def draw_cells(cells: list[dict], raw: bytes, target: Path) -> None:
@@ -284,6 +303,21 @@ def solve(start: str, text: str, skip: str, notation: str | None) -> None:
     print(f"{len(moves)} moves. Now 'review' again: each cell has to say the move below it.")
 
 
+def pgn_tags(sheet: dict) -> str:
+    """What the sender said about the game. Names are only there if someone confirmed that both players allow it."""
+    game, names = sheet.get("game", {}), sheet.get("names", {})
+    tags = {
+        "Event": game.get("event"),
+        "Date": game.get("date", "").replace("-", "."),
+        "White": names.get("white"),
+        "Black": names.get("black"),
+        "Result": game.get("result", "*").replace("*", ""),
+    }
+    quoted = {tag: value.replace("\\", "\\\\").replace('"', '\\"') for tag, value in tags.items() if value}
+    lines = "".join(f'[{tag} "{value}"]\n' for tag, value in quoted.items())
+    return lines and lines + "\n"
+
+
 def add(start: str, use: str, writer: str | None, written: str, leave_out: str) -> None:
     path = find_incoming(start)
     sheet, photo = read(path)
@@ -327,14 +361,15 @@ def add(start: str, use: str, writer: str | None, written: str, leave_out: str) 
         notes["moved"] = {cell: names[ply] for cell, ply in cells.items() if plies.get(cell) != ply}
         notes["skip"] = {cell: "Not clear, or no move of the game" for cell in plies if cell not in cells}
         rows = [f"{ply // 2 + 1}. {' '.join(moves[ply : ply + 2])}" for ply in range(0, len(moves), 2)]
-        # Only there if someone confirmed that both players allow it.
-        quoted = {side: name.replace("\\", "\\\\").replace('"', '\\"') for side, name in sheet.get("names", {}).items()}
-        tags = "".join(f'[{side.capitalize()} "{name}"]\n' for side, name in quoted.items() if name)
-        target.with_suffix(".pgn").write_text((tags and tags + "\n") + " ".join(rows) + " *\n", encoding="utf8", newline="\n")
+        text = pgn_tags(sheet) + " ".join([*rows, sheet.get("game", {}).get("result", "*")]) + "\n"
+        target.with_suffix(".pgn").write_text(text, encoding="utf8", newline="\n")
         write_json(target.with_suffix(".json"), notes)
     else:
         notes["written"] = {cell: corrected.get(cell, moves[ply]) for cell, ply in cells.items()}
         write_json(target.with_suffix(".train.json"), notes)
+    if sheet.get("feedback"):
+        # Private: only .pgn and .json are copied below.
+        target.with_suffix(".feedback.txt").write_text(sheet["feedback"], encoding="utf8", newline="\n")
     target.with_suffix(".jpg").write_bytes(photo)
     in_its_place(photo, sheet["box"]).save(target.with_suffix(".pgm"))
 
@@ -462,9 +497,11 @@ def accept() -> None:
 
 
 def main() -> None:
+    # People can type any character, and not every terminal can show it.
+    sys.stdout.reconfigure(errors="replace")
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
-    for name in ("remember", "collect", "review", "accept", "status"):
+    for name in ("remember", "collect", "review", "accept", "status", "feedback"):
         commands.add_parser(name)
     adding = commands.add_parser("add")
     adding.add_argument("id", help="its first letters are enough")
@@ -511,6 +548,8 @@ def main() -> None:
             accept()
         case "status":
             status()
+        case "feedback":
+            feedback()
 
 
 if __name__ == "__main__":

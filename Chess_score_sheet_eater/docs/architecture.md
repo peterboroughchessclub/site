@@ -350,7 +350,7 @@ A scan has three steps, each with an address of its own, and a line at the top s
 1. **Photo** (`/scan`, `PhotoView.tsx`): the photo, with the grid over it if you ask for it, and where a grid is put right.
 2. **Check moves** (`/board`, `ScanBoard.tsx`): the ordinary board, with the handwriting beside each move. A move in doubt is asked about
    beside that same board, and the answer can also be played on it.
-3. **Send** (`/send`, `SendView.tsx`): the names, and sharing the sheet. It is not in the main menu, because it means nothing without a photo.
+3. **Send** (`/send`, `SendView.tsx`): the names, the competition, date and result (`GameFields.tsx`, also on the PGN page), a comment, and sharing the sheet. It is not in the main menu, because it means nothing without a photo.
 
 **`ScanWorkspace.tsx` holds all three.** It stays when you go from one to another, so nothing is read twice, and reading goes on meanwhile.
 A game without a photo has only `BoardPage`, to which `ScanBoard` adds its parts.

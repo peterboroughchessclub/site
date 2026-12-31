@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FORMS, UNIT_SQUARE } from '../../src/core/scoresheet/layout';
 import { unpackSheet } from '../../src/core/scoresheet/shared-sheet';
+import type { GameDetails } from '../../src/core/chess/game-details';
 import { gameFromMoves } from '../../src/core/chess/game';
 import { AiCheck } from '../../src/features/scan/AiCheck';
 import type { Sheet } from '../../src/features/scan/useSheets';
@@ -137,18 +138,20 @@ describe('asking another AI', () => {
 });
 
 describe('a verified sheet', () => {
-  function show(names = { white: '', black: '' }) {
-    render(
+  const view = (names = { white: '', black: '' }, details: GameDetails = { date: '', event: '', result: '*' }) => (
       <VerifiedSheet
         gameId="one"
         index={0}
         sheet={sheet}
         found={FOUND}
         names={names}
+        details={details}
         doubts={1}
         onSentChange={() => undefined}
-      />,
-    );
+      />
+  );
+  function show(names?: { white: string; black: string }) {
+    render(view(names));
     return userEvent.setup();
   }
 
@@ -163,7 +166,7 @@ describe('a verified sheet', () => {
     expect(screen.getByRole('link', { name: 'What happens to your sheet' })).toHaveAttribute('href', '/score-sheet-privacy/');
     expect(screen.getByRole('checkbox', { name: /to test and train/ })).toBeDisabled();
     await user.click(screen.getByRole('radio', { name: 'I did' }));
-    await user.click(screen.getByRole('checkbox', { name: /^I give permission .* publish them for anyone to see. I am 18 or older/ }));
+    await user.click(screen.getByRole('checkbox', { name: /^I give permission .* publish them.* for anyone to see. I am 18 or older/ }));
     expect(screen.getByRole('button', { name: send })).toBeEnabled();
     // For someone else's handwriting it has to be asked again.
     await user.click(screen.getByRole('radio', { name: 'Someone else' }));
@@ -204,6 +207,34 @@ describe('a verified sheet', () => {
     expect(await save()).toMatchObject({ names: { white: 'Anna', black: 'Ben' } });
     await user.click(screen.getByRole('button', { name: 'Send it' }));
     expect(await screen.findByText(/The shared copy has names in it/)).toBeInTheDocument();
+  });
+
+  it('has the details of the game, with permission for exactly those', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(view(undefined, { date: '', event: 'Club cup', result: '1-0' }));
+    await fill(user);
+    expect(screen.getByRole('checkbox', { name: /with the details of the game \(Club cup, White won\), for anyone to see/ })).toBeChecked();
+    rerender(view(undefined, { date: '', event: 'Anna v Ben', result: '1-0' }));
+    expect(screen.getByRole('button', { name: 'Send it' })).toBeDisabled();
+    await user.click(screen.getByRole('checkbox', { name: /Anna v Ben, White won/ }));
+    await user.click(screen.getByRole('button', { name: 'Send it' }));
+    expect(await screen.findByText(/You shared this sheet/)).toBeInTheDocument();
+    const unpacked = unpackSheet(new Uint8Array(await bytesOf(vi.mocked(replaceSheet).mock.lastCall?.[2])));
+    expect(unpacked?.sheet.game).toEqual({ date: '', event: 'Anna v Ben', result: '1-0' });
+    rerender(view(undefined, { date: '', event: 'Anna v Ben', result: '0-1' }));
+    expect(screen.getByText(/details have changed since/)).toBeInTheDocument();
+  });
+
+  it('takes a comment along, and keeps it for an update', async () => {
+    const user = show();
+    await user.type(screen.getByLabelText('Anything to tell us? (optional)'), 'Row 3 was missed');
+    await fill(user, /I gave up/);
+    expect(screen.getByLabelText('What went wrong? (optional)')).toHaveValue('Row 3 was missed');
+    await user.click(screen.getByRole('button', { name: 'Send it' }));
+    await user.click(await screen.findByRole('button', { name: 'Update the shared copy' }));
+    expect(screen.getByLabelText(/\(optional\)/)).toHaveValue('Row 3 was missed');
+    const unpacked = unpackSheet(new Uint8Array(await bytesOf(vi.mocked(replaceSheet).mock.lastCall?.[2])));
+    expect(unpacked?.sheet).toMatchObject({ result: 'wrong', feedback: 'Row 3 was missed' });
   });
 
   it('can also be one that went wrong, with only the part that was chosen', async () => {

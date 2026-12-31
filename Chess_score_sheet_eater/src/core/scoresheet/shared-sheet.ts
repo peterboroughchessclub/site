@@ -2,6 +2,7 @@
  * A verified sheet as one file: a line of JSON, then the photo as a JPEG. The app writes it,
  * the upload service checks it, and training/update.py reads it.
  */
+import { isDate, isResult, listDetails, type GameDetails } from '../chess/game-details';
 import type { Notation } from '../recognition/notation';
 import type { ReconstructedMove } from '../reconstruction/reconstruct';
 import {
@@ -57,6 +58,10 @@ export interface SharedSheet {
   readonly permission: 'own' | 'given';
   /** Only if someone confirmed that both players allow it. An empty name was not given. */
   readonly names?: PlayerNames;
+  /** Only if any of it is known. */
+  readonly game?: GameDetails;
+  /** What the sender wants to say about it. For us only: it is never published. */
+  readonly feedback?: string;
 }
 
 export interface PlayerNames {
@@ -144,9 +149,13 @@ interface SheetFacts {
   readonly writer: string | null;
   /** Null without permission for them. */
   readonly names: PlayerNames | null;
+  readonly game: GameDetails;
+  /** As typed. */
+  readonly feedback: string;
 }
 
-export function describeSheet({ moves, sheet, cells, names, ...facts }: SheetFacts): SharedSheet {
+export function describeSheet({ moves, sheet, cells, names, game, feedback, ...facts }: SheetFacts): SharedSheet {
+  const said = feedback.replace(UNSEEN, ' ').trim();
   const held: Record<string, number> = {};
   const unlike: string[] = [];
   moves.forEach((move, ply) => {
@@ -165,6 +174,8 @@ export function describeSheet({ moves, sheet, cells, names, ...facts }: SheetFac
     unlike,
     permission: facts.writer === null ? 'given' : 'own',
     ...(names ? { names } : {}),
+    ...(listDetails(game) ? { game } : {}),
+    ...(said ? { feedback: said } : {}),
   };
 }
 
@@ -198,6 +209,9 @@ const SAN = /^(O-O(-O)?|[KQRBN]?[a-h]?[1-8]?x?[a-h][1-8](=[QRBN])?)[+#]?$/;
 const CELL = /^\d{1,3}[wb]$/;
 /** Any script, but nothing invisible. */
 const NAME = /^[^\p{C}\p{Zl}\p{Zp}<>]{0,80}$/u;
+export const LONGEST_FEEDBACK = 1000;
+/** Everything invisible except the end of a line. */
+const UNSEEN = /[^\P{C}\n]|[\p{Zl}\p{Zp}]/gu;
 
 export const isId = (value: unknown): value is string => typeof value === 'string' && ID.test(value);
 
@@ -229,6 +243,9 @@ function checkSheet(value: unknown): SharedSheet | null {
   const given = (value as Record<string, unknown>)['names'];
   const names = given === undefined ? undefined : checkNames(given);
   if (names === null) return null;
+  const { game, feedback } = value as Record<string, unknown>;
+  const details = game === undefined ? undefined : checkDetails(game);
+  if (details === null || (feedback !== undefined && !isFeedback(feedback))) return null;
   if (!Array.isArray(unlike) || !unlike.every((cell) => typeof cell === 'string' && cell in cells)) return null;
   return {
     version: VERSION,
@@ -245,7 +262,19 @@ function checkSheet(value: unknown): SharedSheet | null {
     writer,
     permission: writer === null ? 'given' : 'own',
     ...(names ? { names } : {}),
+    ...(details ? { game: details } : {}),
+    ...(feedback !== undefined ? { feedback } : {}),
   };
+}
+
+const isFeedback = (value: unknown): value is string =>
+  typeof value === 'string' && value !== '' && value.length <= LONGEST_FEEDBACK && value.search(UNSEEN) < 0;
+
+function checkDetails(value: unknown): GameDetails | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const { date, event, result } = value as Record<string, unknown>;
+  if ((date !== '' && !isDate(date)) || typeof event !== 'string' || !NAME.test(event) || !isResult(result)) return null;
+  return date + event !== '' || result !== '*' ? { date, event, result } : null;
 }
 
 function checkNames(value: unknown): PlayerNames | null {

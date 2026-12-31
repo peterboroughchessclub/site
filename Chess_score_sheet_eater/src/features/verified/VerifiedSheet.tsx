@@ -1,10 +1,18 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { messageOf } from '../../core/message-of';
 import { BlobImage } from '../../components/BlobImage';
 import { Button } from '../../components/Button';
 import { Notice } from '../../components/Notice';
+import { listDetails, type GameDetails } from '../../core/chess/game-details';
 import { choiceOf, type Quad } from '../../core/scoresheet/layout';
-import { areaInside, describeSheet, packSheet, sharedArea, type PlayerNames } from '../../core/scoresheet/shared-sheet';
+import {
+  areaInside,
+  describeSheet,
+  LONGEST_FEEDBACK,
+  packSheet,
+  sharedArea,
+  type PlayerNames,
+} from '../../core/scoresheet/shared-sheet';
 import { pictureOfMoves } from '../../services/pictures';
 import type { FoundGame } from '../../services/reconstruction/messages';
 import {
@@ -31,6 +39,7 @@ interface VerifiedSheetProps {
   found: FoundGame | null;
   /** As typed or corrected. Empty if unknown. */
   names: PlayerNames;
+  details: GameDetails;
   /** How many moves still need a look. */
   doubts: number;
   onSentChange: () => void;
@@ -38,7 +47,7 @@ interface VerifiedSheetProps {
 
 /** Offers to share a sheet as an example, for testing or training the reader. Also one that went wrong. */
 export function VerifiedSheet(props: VerifiedSheetProps) {
-  const { found, names, onSentChange } = props;
+  const { found, names, details, onSentChange } = props;
   const readSent = () => sentSheets().filter(({ gameId, sheet }) => gameId === props.gameId && sheet === props.index);
   /** More than one only if an older copy could not be deleted. */
   const [sent, setSent] = useState(readSent);
@@ -63,7 +72,8 @@ export function VerifiedSheet(props: VerifiedSheetProps) {
           hasChanged={sent.some(
             (own) =>
               (own.moves !== undefined && own.moves !== movesOf(found)) ||
-              (own.names !== undefined && listOf(own.names) !== listOf(names)),
+              (own.names !== undefined && listOf(own.names) !== listOf(names)) ||
+              (own.details !== undefined && listDetails(own.details) !== listDetails(details)),
           )}
           withNames={sent.some((own) => own.names !== undefined)}
           onUpdate={() => setOpen(true)}
@@ -96,7 +106,7 @@ const movesOf = (found: FoundGame | null) => (found?.moves ?? []).map(({ san }) 
 
 interface SentProps {
   sent: readonly SentSheet[];
-  /** Whether the moves or names here are no longer those that were sent. */
+  /** Whether the moves, names or details here are no longer those that were sent. */
   hasChanged: boolean;
   withNames: boolean;
   onUpdate: () => void;
@@ -121,7 +131,7 @@ function Sent({ sent, hasChanged, withNames, onUpdate, onDeleted }: SentProps) {
     <>
       <Notice>
         {hasChanged
-          ? 'The moves or names have changed since you shared this sheet. '
+          ? 'The moves, names or details have changed since you shared this sheet. '
           : 'You shared this sheet. Thank you! '}
         {withNames ? 'The shared copy has names in it.' : 'The shared copy has no names. You can add them by updating it.'}{' '}
         <Button variant={hasChanged ? 'primary' : 'plain'} disabled={busy} onClick={onUpdate}>
@@ -143,14 +153,19 @@ interface VerifyFormProps extends VerifiedSheetProps {
   onClose: () => void;
 }
 
-function VerifyForm({ before, gameId, index, sheet, found, names, doubts, onSent, onClose }: VerifyFormProps) {
+function VerifyForm({ before, gameId, index, sheet, found, names, details, doubts, onSent, onClose }: VerifyFormProps) {
+  const feedbackId = useId();
+  const [feedback, setFeedback] = useState(before.at(-1)?.feedback ?? '');
   const [result, setResult] = useState<'right' | 'wrong' | null>(found ? null : 'wrong');
   /** Around the moves, for a sheet whose grid may be wrong as well. */
   const [part, setPart] = useState(() => partOf(sheet));
   const [picture, setPicture] = useState<Blob | null>(null);
   const [nameless, setNameless] = useState(false);
   const [writer, setWriter] = useState<'me' | 'other' | null>(null);
-  const [permitted, setPermitted] = useState(false);
+  /** The details that may be published, or null without permission. It is not permission for others typed later. */
+  const [permittedFor, setPermittedFor] = useState<string | null>(null);
+  const known = listDetails(details);
+  const permitted = permittedFor === known;
   /** The names that may be shared. Permission for these is not permission for others typed later. */
   const [allowed, setAllowed] = useState('');
   const list = listOf(names);
@@ -183,7 +198,7 @@ function VerifyForm({ before, gameId, index, sheet, found, names, doubts, onSent
 
   /** Permission for one person's handwriting is not permission for another's. */
   function chooseWriter(next: 'me' | 'other') {
-    if (next !== writer) setPermitted(false);
+    if (next !== writer) setPermittedFor(null);
     setWriter(next);
   }
 
@@ -210,6 +225,8 @@ function VerifyForm({ before, gameId, index, sheet, found, names, doubts, onSent
       cells: reading.cells,
       writer: writer === 'me' ? ownWriterId() : null,
       names: shared,
+      game: details,
+      feedback,
     });
     return packSheet(description, blob);
   }
@@ -227,7 +244,7 @@ function VerifyForm({ before, gameId, index, sheet, found, names, doubts, onSent
   async function send() {
     setBusy(true);
     setError(null);
-    const sent = { ...ids, gameId, sheet: index, moves: movesOf(found), ...(shared ? { names: shared } : {}) };
+    const sent = { ...ids, gameId, sheet: index, moves: movesOf(found), details, feedback, ...(shared ? { names: shared } : {}) };
     try {
       await replaceSheet(before, sent, await makeFile());
       onSent();
@@ -264,6 +281,20 @@ function VerifyForm({ before, gameId, index, sheet, found, names, doubts, onSent
           The app got it wrong, or I gave up checking.
         </label>
       </fieldset>
+      <div className={styles.feedback}>
+        <label htmlFor={feedbackId}>{result === 'wrong' ? 'What went wrong?' : 'Anything to tell us?'} (optional)</label>
+        <textarea
+          id={feedbackId}
+          rows={3}
+          maxLength={LONGEST_FEEDBACK}
+          aria-describedby={`${feedbackId}-hint`}
+          value={feedback}
+          onChange={({ target }) => setFeedback(target.value)}
+        />
+        <p id={`${feedbackId}-hint`} className={styles.hint}>
+          Such as “The grid missed two rows” or “Move 14 says Nf3, not Nd2”. We use it to improve the app, and do not publish it.
+        </p>
+      </div>
       {result === 'wrong' && <PartPicker photo={photo} part={part} onChange={setPart} />}
       {result === 'right' && picture && (
         <figure className={styles.picture}>
@@ -301,7 +332,7 @@ function VerifyForm({ before, gameId, index, sheet, found, names, doubts, onSent
           type="checkbox"
           checked={permitted}
           disabled={writer === null}
-          onChange={(event) => setPermitted(event.target.checked)}
+          onChange={(event) => setPermittedFor(event.target.checked ? known : null)}
         />
         <span>
           <strong>
@@ -309,7 +340,8 @@ function VerifyForm({ before, gameId, index, sheet, found, names, doubts, onSent
               ? 'The person who wrote this sheet gives permission'
               : 'I give permission'}
           </strong>{' '}
-          to test and train the reader with this picture and its moves, and to publish them for anyone to see.{' '}
+          to test and train the reader with this picture and its moves, and to publish them
+          {known && `, with the details of the game (${known}),`} for anyone to see.{' '}
           {writer === 'other' ? 'That person is' : 'I am'} 18 or older.
         </span>
       </label>
