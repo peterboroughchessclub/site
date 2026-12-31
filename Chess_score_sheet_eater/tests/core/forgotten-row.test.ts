@@ -48,6 +48,16 @@ describe('a forgotten row', { timeout: 30_000 }, () => {
     expect(sans).toBe('e4 e5 Nf3 Nc6 Nxe5 Nxe5 d4 Ng6 Bc4 Nf6 O-O Be7');
   });
 
+  it('is found even if another move would explain its absence', async () => {
+    // 3...e6 4. Nf3 is missing. With 1...e5 instead of f5, all the rest would be legal, too.
+    const after = 'Be7 e3 O-O Bd3 b6 O-O Bb7 a3 Ne4 Ne2 d6 Nf4 Qd7 Qc2 g5 Ne2 Qe8 Nd2 Nxd2 Bxd2 Nd7 f4 g4';
+    const { sans, rows } = await read(`d4 f5 c4 Nf6 Nc3 ${after}`);
+    expect(rows).toHaveLength(1);
+    // Before or after 2...Nf6 leads to the same position, so the sheet cannot tell where the row was.
+    expect(sans.split(' ').slice(0, 7).sort()).toEqual(['Nc3', 'Nf3', 'Nf6', 'c4', 'd4', 'e6', 'f5']);
+    expect(sans.endsWith(after)).toBe(true);
+  });
+
   it('is not made up for a sheet that makes sense, nor for one slip', async () => {
     expect((await read('e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7')).rows).toEqual([]);
     expect((await read('e4 e5 Nf3 Nc6 Bb5 a6 Ba5 Nf6 O-O Be7')).rows).toEqual([]);

@@ -74,5 +74,26 @@
       "9",
       "10"
     ]
+  },
+  {
+    "date": "2026-12-31",
+    "change": "Forgotten rows hidden by a wrong move, and two more test sheets",
+    "moves": 659,
+    "corrections": 25,
+    "corrections by sheet": {
+      "1": 0,
+      "2": 7,
+      "3": 0,
+      "4": 1,
+      "5": 0,
+      "6": 4,
+      "7": 5,
+      "11": 6,
+      "12": 2
+    },
+    "own sheets trained on": [
+      "9",
+      "10"
+    ]
   }
 ]

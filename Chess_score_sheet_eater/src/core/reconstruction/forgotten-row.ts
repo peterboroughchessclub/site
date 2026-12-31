@@ -9,7 +9,7 @@
  * equally well. An engine leaves out the blunders. What remains is a guess, so both moves are always left for
  * someone to check.
  */
-import { applyMove, createGame } from '../chess/game';
+import { applyMove, createGame, fenAtPly, gameFromMoves } from '../chess/game';
 import { lookAgain, type Judging } from './look-again';
 import {
   continueFrom,
@@ -38,6 +38,10 @@ const BLUNDER = 6;
 /** How many rows the engine looks at, with a few positions for each. */
 const MOST_SHOWN = 60;
 const MOST_OPTIONS = 4;
+/** How many different rows are tried on the whole game. */
+const MOST_TRIALS = 6;
+/** Cells that have nothing to do with a row change the score of a whole game this much, so less says nothing. */
+const CHANCE = 3;
 /** With clashes weaker than this together, a forgotten row cannot be the better explanation. */
 const WORTH_A_ROW = 6;
 /** A clash as strong as this is hardly ever a misreading. */
@@ -46,6 +50,8 @@ const WORTH_SAYING = 6;
 const MOST_CLASHES = 3;
 /** Someone who forgets more rows than this has to fill them in. */
 const MOST_FORGOTTEN = 3;
+/** From this strength, a cell that says something else, which is legal there, is believed for a trial. */
+const WORTH_BELIEVING = 4;
 /** Even the likeliest guess is only a guess. */
 const MOST_SURE = 0.5;
 
@@ -66,10 +72,43 @@ export async function lookForRowsAgain<Game extends Reconstruction>(found: Game,
   askAhead(found.moves, seeking.whiteShare);
   seeking = { ...seeking, rows: remembering(seeking.rows) };
   // Rows first: a second look may explain away the only move that shows that one is missing.
-  const whole = await findForgottenRows(found, seeking, 1);
+  const first = await findForgottenRows(found, seeking, 1);
+  const whole = (await believingTheInk(first, seeking)) ?? first.game;
   if (whole.moves.some((_, ply) => isForgottenRow(whole.moves, ply))) return withSaid(whole, seeking);
   const seen = await lookAgain(found, seeking);
-  return withSaid(await findForgottenRows(seen, seeking, MOST_CLASHES), seeking);
+  return withSaid((await findForgottenRows(seen, seeking, MOST_CLASHES)).game, seeking);
+}
+
+/** A game, and how many forgotten rows were added to it. */
+interface Mended<Game> {
+  readonly game: Game;
+  readonly rows: number;
+}
+
+/**
+ * One wrong move can hide a forgotten row. If 3...e6 4. Nf3 is missing before Be7, taking a clear 1...f5 for e5 makes
+ * Be7 legal. So the first cell that was not believed, although it says something legal, is believed for once. That is
+ * only better if a row explains what is then impossible.
+ */
+async function believingTheInk<Game extends Reconstruction>(
+  { game, rows }: Mended<Game>,
+  seeking: Seeking<Game>,
+): Promise<Game | null> {
+  const before = (ply: number) => game.moves.slice(0, ply).map(({ san }) => san);
+  const ignored = (await seeking.clashes(game)).find(
+    ({ ply, says, strength }) =>
+      ply >= seeking.known &&
+      says !== null &&
+      strength > WORTH_BELIEVING &&
+      applyMove(fenAtPly(gameFromMoves(before(ply)), ply), says),
+  );
+  if (!ignored?.says || seeking.isLate?.()) return null;
+  const beginning = [...before(ignored.ply), ignored.says];
+  // What is odd right after it counts. Later cells may be odd only because of that.
+  const believed = await seeking.search(beginning);
+  const other = await findForgottenRows(believed, { ...seeking, known: beginning.length }, 1, 'first');
+  const isBetter = other.rows > 0 && other.game.score + other.rows * ROW_ALLOWANCE > game.score + rows * ROW_ALLOWANCE + ENOUGH;
+  return isBetter ? { ...other.game, moves: continueFrom(game.moves, ignored.ply, other.game.moves) } : null;
 }
 
 /** The second look for rows mostly asks about the same places as the first. */
@@ -90,10 +129,12 @@ async function findForgottenRows<Game extends Reconstruction>(
   found: Game,
   seeking: Seeking<Game>,
   most: number,
-): Promise<Game> {
+  order: 'strongest' | 'first' = 'strongest',
+): Promise<Mended<Game>> {
   let game = found;
   /** The moves before this one are settled. */
   let from = seeking.known;
+  let rows = 0;
   for (let count = 0; count < MOST_FORGOTTEN && !seeking.isLate?.(); count++) {
     const { moves } = game;
     const clashes = (await seeking.clashes(game)).filter(
@@ -102,18 +143,22 @@ async function findForgottenRows<Game extends Reconstruction>(
     );
     const near = (ply: number) => clashes.filter((own) => Math.abs(own.ply - ply) <= FURTHEST);
     const suspects = clashes
+      .filter((own) => order === 'strongest' || isStrong(own))
       .filter(({ ply }) => near(ply).reduce((sum, { strength }) => sum + strength, 0) > WORTH_A_ROW)
-      .sort((a, b) => b.strength - a.strength)
+      .sort((a, b) => (order === 'first' ? a.ply - b.ply : b.strength - a.strength))
       .slice(0, most);
     let row: { game: Game; ply: number } | null = null;
     for (const { ply } of suspects) row ??= await findRow(game, from, ply, seeking);
     if (!row) break;
     from = row.ply + 2;
+    rows += 1;
     // The moves after it were odd only because it was missing.
     game = await lookAgain(row.game, { ...seeking, known: from });
   }
-  return game;
+  return { game, rows };
 }
+
+const isStrong = ({ says, strength }: Clash) => says !== null && strength > WORTH_SAYING;
 
 /** Notes where a cell still says something impossible, because then only the player knows what is missing. */
 async function withSaid<Game extends Reconstruction>(game: Game, { clashes, known }: Seeking<Game>): Promise<Game> {
@@ -145,14 +190,24 @@ async function findRow<Game extends Reconstruction>(
   }
   if (tried.length === 0) return null;
   const top = Math.max(...tried.map(({ value }) => value));
-  const likely = tried.filter(({ value }) => value > top - EQUAL).sort((a, b) => b.value - a.value);
+  const equal = tried.filter(({ value }) => value > top - EQUAL).sort((a, b) => b.value - a.value);
 
   const sansBefore = (ply: number) => game.moves.slice(0, ply).map(({ san }) => san);
-  const [likeliest] = likely;
-  if (!likeliest) return null;
+  // Many rows make the next cells legal, and often only a much later one shows which knight had to be where. The same
+  // moves in another place are the same row for that.
+  const nameOf = ({ moves }: { readonly moves: readonly string[] }) => [...moves].sort().join(' ');
+  const trials = new Map<string, number>();
+  for (const row of equal) {
+    if (trials.size >= MOST_TRIALS || (trials.size > 0 && isLate())) break;
+    if (!trials.has(nameOf(row))) trials.set(nameOf(row), (await search([...sansBefore(row.ply), ...row.moves])).score);
+  }
+  const best = Math.max(...trials.values());
   // On most sheets no row is missing. This shows it before the engine has to look at anything.
-  const trial = await search([...sansBefore(likeliest.ply), ...likeliest.moves]);
-  if (trial.score + ROW_ALLOWANCE + EQUAL < game.score + ENOUGH) return null;
+  if (best + ROW_ALLOWANCE + EQUAL < game.score + ENOUGH) return null;
+  const likely = equal
+    .map((row) => ({ ...row, value: row.value + Math.min(0, (trials.get(nameOf(row)) ?? -Infinity) - best + CHANCE) }))
+    .filter(({ value }) => value > top - 2 * EQUAL)
+    .sort((a, b) => b.value - a.value);
 
   const fens = [createGame().startFen];
   for (const { san } of game.moves) {
@@ -178,14 +233,14 @@ async function findRow<Game extends Reconstruction>(
     }
     judged.push({ ...row, value: row.value - BLUNDER * lost });
   }
-  const best = judged.reduce<(typeof judged)[number] | null>((a, b) => (a && a.value >= b.value ? a : b), null);
-  if (!best) return null;
+  const chosen = judged.reduce<(typeof judged)[number] | null>((a, b) => (a && a.value >= b.value ? a : b), null);
+  if (!chosen) return null;
 
-  const { ply } = best;
-  const again = await search([...sansBefore(ply), ...best.moves]);
+  const { ply } = chosen;
+  const again = await search([...sansBefore(ply), ...chosen.moves]);
   if (again.score + ROW_ALLOWANCE < game.score + ENOUGH || !isForgottenRow(again.moves, ply)) return null;
   const here = judged.filter((row) => row.ply === ply);
-  const [first, second] = best.moves;
+  const [first, second] = chosen.moves;
   const moves = continueFrom(game.moves, ply, again.moves).map((move, index) => {
     if (index === ply) return guessed(move, first, share(here, ({ moves: [san] }) => san));
     const after = here.filter((row) => row.moves[0] === first);

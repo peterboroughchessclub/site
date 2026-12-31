@@ -8,15 +8,17 @@
     "id: only for sheets that came through the app. Their writers agreed to publish them, so they are also in shared-sheets. The others are private."
   ],
   "sheets": {
-    "1": { "use": "test", "form": "three-by-20", "writer": null, "verified": null, "permission": null },
-    "2": { "use": "test", "form": "three-by-20", "writer": null, "verified": null, "permission": null },
-    "3": { "use": "test", "form": "three-by-20", "writer": null, "verified": null, "permission": null },
-    "4": { "use": "test", "form": "two-by-27", "writer": null, "verified": null, "permission": null },
-    "5": { "use": "test", "form": "three-by-20", "writer": null, "verified": null, "permission": null },
-    "6": { "use": "test", "form": "three-by-20", "writer": null, "verified": null, "permission": null },
-    "7": { "use": "test", "form": "three-by-20", "writer": null, "verified": null, "permission": null },
-    "8": { "use": "none", "form": null, "writer": null, "verified": null, "permission": null, "note": "Its moves have not been written down yet" },
-    "9": { "use": "train", "form": "three-by-20", "writer": null, "verified": null, "permission": null },
-    "10": { "use": "train", "form": "three-by-20", "writer": null, "verified": null, "permission": null }
+    "1": {"use": "test", "form": "three-by-20", "writer": null, "verified": null, "permission": null},
+    "2": {"use": "test", "form": "three-by-20", "writer": null, "verified": null, "permission": null},
+    "3": {"use": "test", "form": "three-by-20", "writer": null, "verified": null, "permission": null},
+    "4": {"use": "test", "form": "two-by-27", "writer": null, "verified": null, "permission": null},
+    "5": {"use": "test", "form": "three-by-20", "writer": null, "verified": null, "permission": null},
+    "6": {"use": "test", "form": "three-by-20", "writer": null, "verified": null, "permission": null},
+    "7": {"use": "test", "form": "three-by-20", "writer": null, "verified": null, "permission": null},
+    "8": {"use": "none", "form": null, "writer": null, "verified": null, "permission": null, "note": "Its moves have not been written down yet"},
+    "9": {"use": "train", "form": "three-by-20", "writer": null, "verified": null, "permission": null},
+    "10": {"use": "train", "form": "three-by-20", "writer": null, "verified": null, "permission": null},
+    "11": {"use": "test", "form": "other", "writer": "8463da5fe884bcc24293b726593fbbf5", "verified": "whoever sent it, 2026-12-31, and looked at on 2026-12-31", "permission": "own, to publish", "id": "1930a315917b5bf5d0009d0c3757f585"},
+    "12": {"use": "test", "form": "other", "writer": "8463da5fe884bcc24293b726593fbbf5", "verified": "whoever sent it, 2026-12-31, and looked at on 2026-12-31", "permission": "own, to publish", "id": "e05761a6f271ed16160a85852b31ed53"}
   }
 }

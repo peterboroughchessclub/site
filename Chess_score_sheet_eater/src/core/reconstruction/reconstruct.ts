@@ -14,7 +14,7 @@
  * Nothing here judges whether a move is good. Only where a choice stays open does
  * `weigh-moves.ts` ask an engine.
  */
-import { legalMoves, positionKey, type LegalMove, type Position } from '../chess/position';
+import { legalMoves, parseFen, positionKey, type LegalMove, type Position } from '../chess/position';
 import { candidateFor, NOTATIONS, type Notation } from '../recognition/notation';
 import { scoreCandidate, type CellReading } from '../recognition/reading';
 import { pairCells, pairInOrder } from './pair-cells';
@@ -161,6 +161,13 @@ const DISPUTED = 0.1;
 const RIVAL_BEAM = 20;
 /** A rival this far behind, as a log-likelihood, is one in 3000. */
 const GIVEN_UP = 8;
+/**
+ * How much rarer other first moves are than e4 and d4, as negative log-probabilities. The first cell has no moves before
+ * it to help, and a wrong first move spoils many after it. A cell that is clear outweighs this easily.
+ */
+const FIRST_MOVES: Readonly<Record<string, number>> = { e4: 0, d4: 0, Nf3: 1.5, c4: 1.5 };
+const OTHER_FIRST_MOVE = 3.5;
+const FIRST_POSITION = positionKey(parseFen('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'));
 /** Written where a move would be, when the game is over. */
 const ENDINGS = ['Resigns', 'Resign', 'resigned', '1-0', '0-1', '1/2', '1/2-1/2', 'draw', 'Drawn'];
 
@@ -809,11 +816,12 @@ function extend(
   const addMoves = (from: Node, missing: readonly LegalMove[]) => {
     if (isHopeless(from, missing.length)) return;
     const position = missing.at(-1)?.next ?? from.position;
-    const { moves, inkKeys } = movesFrom(position, positionKey(position), from.known + missing.length);
+    const place = positionKey(position);
+    const { moves, inkKeys } = movesFrom(position, place, from.known + missing.length);
     const price = missing.length * PRICE.missingMove;
     for (let at = 0; at < moves.length; at++) {
       const move = moves[at] as LegalMove;
-      let score = -price;
+      let score = place === FIRST_POSITION ? -(FIRST_MOVES[move.san] ?? OTHER_FIRST_MOVE) : -price;
       let matchesInk = !written;
       const scores = inkScores(move, inkKeys[at] as number);
       for (let index = 0; index < scores.length; index++) {

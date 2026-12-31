@@ -68,6 +68,7 @@ function algebraic(move: LegalMove): string[] {
   return [
     ...['', fromFile, fromRank].flatMap((origin) => captures.map((sign) => `${piece}${origin}${sign}${move.to}`)),
     `${piece}${move.to}(${fromFile})`,
+    `${piece}${move.to}(${fromRank})`,
   ];
 }
 

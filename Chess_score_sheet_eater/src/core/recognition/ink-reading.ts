@@ -76,7 +76,8 @@ export function inkReading(scores: Float32Array): CellReading {
     logLikelihood(spelling) {
       let score = known.get(spelling);
       if (score === undefined) {
-        const read = chanceOf(spelling) ** TRUST;
+        // The model has never seen brackets: Rc2(1) reads as Rc21. Letters in brackets gain nothing from this.
+        const read = chanceOf(spelling.replace(/\((\d)\)$/, '$1')) ** TRUST;
         score = Math.log((1 - GARBLED) * read + garbled);
         known.set(spelling, score);
       }

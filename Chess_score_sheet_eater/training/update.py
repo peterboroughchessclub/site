@@ -322,20 +322,23 @@ def solve(start: str, text: str, skip: str, unwritten: str, notation: str | None
     grid = json.loads(looked.read_text(encoding="utf8"))["grid"]
     if grid is None:
         raise SystemExit("The app finds no grid on this sheet, so it cannot be used yet.")
-    moves = [move for move in re.sub(r"\d+\.+", " ", text).split() if move not in ("*", "1-0", "0-1", "1/2-1/2")]
+    words = [move for move in re.sub(r"\d+\.+", " ", text).split() if move not in ("*", "1-0", "0-1", "1/2-1/2")]
+    moves = [word.strip("()") for word in words]
     skipped = {cell for cell in skip.split(",") if cell}
     forgotten = {cell for cell in unwritten.split(",") if cell}
     # The next move goes in the next cell, except where someone skipped one, or forgot to write.
     cells: dict[str, int] = {}
     index = 0
-    for ply in range(len(moves)):
+    for ply, word in enumerate(words):
+        if word.startswith("("):
+            continue
         while f"{index // 2 + 1}{'wb'[index % 2]}" in skipped:
             index += 1
         cell = f"{index // 2 + 1}{'wb'[index % 2]}"
         if cell not in forgotten:
             cells[cell] = ply
         index += 1
-    if len(cells) != len(moves) - len(forgotten):
+    if len(cells) != sum(not word.startswith("(") for word in words) - len(forgotten):
         raise SystemExit("--unwritten names cells after the end of the game, or that are skipped.")
     # Fitting a grid again moves it a little, so one that someone has checked stays.
     place = {} if sheet.get("result", "right") == "right" else grid
@@ -554,7 +557,7 @@ def main() -> None:
     adding.add_argument("--leave-out", default="", help="cells that are not clear: 7b,9w")
     solving = commands.add_parser("solve")
     solving.add_argument("id")
-    solving.add_argument("--moves", required=True, help='the whole game: "1. e4 e5 2. Nf3"')
+    solving.add_argument("--moves", required=True, help='the whole game: "1. e4 e5 2. Nf3". In brackets if the sheet has no row for it: "(e6)"')
     solving.add_argument("--skip", default="", help="cells left empty, or crossed out: 12b,20w")
     solving.add_argument("--unwritten", default="", help="empty cells whose move was played all the same: 29w")
     solving.add_argument("--notation", choices=["algebraic", "descriptive"], help="if the app took it for the other")

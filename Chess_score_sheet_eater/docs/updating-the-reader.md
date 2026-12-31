@@ -56,7 +56,8 @@ guess. Read the picture, work out the game, and give its moves. Then `review` ag
 training\.venv\Scripts\python training\update.py solve 5e6f --moves "1. e4 c6 2. d4 d5" --skip 9b
 ```
 
-`--skip` is for cells that hold no move of the game, and `--unwritten` for empty cells whose move was played all the same. `solve`
+`--skip` is for cells that hold no move of the game, and `--unwritten` for empty cells whose move was played all the same. Put a move in
+brackets if the sheet has no row for it at all: `3. Nc3 (e6) (Nf3) Be7`. `solve`
 also repairs a sheet whose sender missed a mistake, or that has its moves beside the wrong cells. `review` also says what the app read
 at first, which moves the sender corrected, and how many they confirmed. Look best at the moves nobody confirmed. If no grid is found on it, the sheet cannot be used yet: it shows what
 `src/core/scoresheet/find-form.ts` has to learn. Improve that, or drop the sheet within the 12 months of the privacy notice.

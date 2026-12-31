@@ -43,6 +43,12 @@ describe('reconstruct', () => {
     expect(read('e4 e5 Nf3 d5 d3 d4 a3 a5 NxP h6 Nb5').moves[8]?.san).toBe('Nxd4');
   });
 
+  it('takes an unclear first move for a usual one, but believes a clear one', () => {
+    expect(read('?4 Nf6 Nf3 g6').moves[0]?.san).toMatch(/^[de]4$/);
+    expect(read('f4 Nf6 Nf3 g6').moves[0]?.san).toBe('f4');
+    expect(read('a4 Nf6 Nf3 g6').moves[0]?.san).toBe('a4');
+  });
+
   it('settles a doubtful cell from later ones', () => {
     // "Nd2" fits either knight. Only one of them leaves a knight on f3 to go to e5.
     const result = read('d4 d5 Nf3 Nf6 Nd2 e6 Ne5');

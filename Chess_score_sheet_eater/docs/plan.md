@@ -427,3 +427,11 @@ stays private, and `update.py review` and `feedback` show it.
 3. Settle the licence of the model that reads names, or find another. Until then the published app is without it.
    (Permission for the training data was reported on 29 December 2026.)
 4. More sheets, above all pairs of your own.
+
+### Afterwards: the first shared sheets become test sheets
+Sheets 11 and 12 came through the app. On sheet 11 a row was never written, and the app had hidden that by misreading an earlier, clear move.
+
+- **It now believes such a clear cell for a trial**, and looks whether a forgotten row explains the rest ([architecture.md](architecture.md)).
+- Corrections on the first seven sheets: 17, from 20. On sheets 11 and 12: 8, from 11. Sheet 11 was used to find the fault, so its own gain
+  proves little.
+- Rows taken out on purpose: 9 of 32 noticed, as before, but both moves right in 3 cases, from 1. Rows made up on whole sheets: on 2 of 7, from 1.

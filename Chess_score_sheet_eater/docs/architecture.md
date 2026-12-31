@@ -252,8 +252,11 @@ wide as high. A cell of any shape was once made into a picture of the same size,
 of 3.3 to 4.4 times. The first sheets that people sent showed it: on those, `f3` or `Ng4` was a narrow scribble. Now such
 cells get a wider picture, up to what the reader sees whole, and cells of the usual shape stay as they were. A whole column has one width.
 On the two sheets that people had checked, 12 corrections became 5. On the seven test sheets, 22 became 20, and none got worse.
-Stretching the usual cells as well read single cells better, but some whole games worse. Expecting d4 and e4 as the first move, and
-taking away the printed numbers beside a cell, helped too little to keep.
+Stretching the usual cells as well read single cells better, but some whole games worse. Taking away the printed
+numbers beside a cell did not help, when tried again with a third sheet.
+
+**The first move.** No moves before it help to read it, and a wrong one spoils many after it. So usual first moves have a small
+advantage (`FIRST_MOVES`), which a clear cell outweighs.
 
 If two moves share a spelling, such as P-R3 for either rook's pawn, they get the same score. The
 measurement counts a tie as a share of a correct answer, and never as a whole one.
@@ -299,6 +302,10 @@ pairs of moves at every cell. So it is done only where a cell clearly says somet
 pair is tried at each place up to four rows before it, beginning with either side, and the cells after it decide. Often only one pair makes them
 legal, but its place stays open: before or after a move that has nothing to do with it. Stockfish leaves out what loses at once.
 
+- **One wrong move can hide a forgotten row.** On a sheet without 3...e6 4. Nf3, the search took a clear 1...f5 for e5, because that made
+  Be7 legal. So the first cell that was not believed, although it says something legal, is believed for a trial. That game is only
+  taken if a row then explains the rest clearly better.
+- Many rows make the next cells legal, so up to six are tried on the whole game: often only a much later cell shows which knight had to move.
 - Both moves are always marked for checking, because the sheet does not hold them.
 - Up to three rows are found, one after another. Longer gaps cannot be tried out: four moves are a million combinations. The check
   then says what the cell seems to say, and the user can add missing moves on the board, one by one.
