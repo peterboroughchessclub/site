@@ -247,6 +247,14 @@ and many tests do.
 fails, but reading gets worse. A change to `normalise` in `training/model.py` needs the same change in
 `prepareInk`.
 
+**The shape of a cell.** The reader learned from cells of one form, and most of the first sheets have cells 2.3 to 2.6 times as
+wide as high. A cell of any shape was once made into a picture of the same size, which squeezed the writing on forms with wider cells,
+of 3.3 to 4.4 times. The first sheets that people sent showed it: on those, `f3` or `Ng4` was a narrow scribble. Now such
+cells get a wider picture, up to what the reader sees whole, and cells of the usual shape stay as they were. A whole column has one width.
+On the two sheets that people had checked, 12 corrections became 5. On the seven test sheets, 22 became 20, and none got worse.
+Stretching the usual cells as well read single cells better, but some whole games worse. Expecting d4 and e4 as the first move, and
+taking away the printed numbers beside a cell, helped too little to keep.
+
 If two moves share a spelling, such as P-R3 for either rook's pawn, they get the same score. The
 measurement counts a tie as a share of a correct answer, and never as a whole one.
 

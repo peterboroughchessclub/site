@@ -218,6 +218,17 @@ describe.each([
   });
 });
 
+describe('The pictures of cells', { timeout: 30_000 }, () => {
+  it('are wider where the cells are, so that the writing is not squeezed', async () => {
+    const cv = await loadOpenCv();
+    const pipeline = new ScoresheetPipeline(cv);
+    const widths = (form: Form) => new Set(pipeline.open(drawSheet(cv, form)).reading.cells.map(({ image }) => image.width));
+    expect(widths(FORMS[0])).toEqual(new Set([288]));
+    expect(widths(otherForm([40, 40].map((rows) => block(rows, PLAIN))))).toEqual(new Set([450]));
+    pipeline.close();
+  });
+});
+
 describe('ScoresheetPipeline with corners placed by hand', { timeout: 30_000 }, () => {
   it('lets people choose which row is the first', async () => {
     const pipeline = new ScoresheetPipeline(await loadOpenCv());

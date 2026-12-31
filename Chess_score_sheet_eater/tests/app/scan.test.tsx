@@ -188,9 +188,10 @@ describe('scan screen', () => {
     expect(findGame).toHaveBeenCalledTimes(1);
   });
 
-  it('updates the game on the board after a correction', async () => {
+  it('updates the game on the board after a correction, and remembers what it was', async () => {
     findGame.mockResolvedValue(FOUND);
-    const user = await scan();
+    const store = memoryStore();
+    const user = await scan(store);
     await screen.findByRole('button', { name: 'Nf3 is right' });
     const corrected = FOUND.moves.map((move, i) => (i === 2 ? { ...move, san: 'Nh3' } : move));
     findGame.mockResolvedValue({ ...FOUND, moves: corrected });
@@ -198,6 +199,7 @@ describe('scan screen', () => {
     // That was the last one, so the board follows.
     expect(await screen.findByText('Every move looks right.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Nh3 Checked' })).toBeInTheDocument();
+    expect((await scanIn(store))?.decisions).toMatchObject({ first: ['e4', 'e5', 'Nf3'], corrected: [2], known: ['e4', 'e5', 'Nh3'] });
   });
 
   it('says what makes a move uncertain', async () => {

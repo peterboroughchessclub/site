@@ -80,7 +80,7 @@ export function useGameReading(sheets: readonly Cells[], options: ReadingOptions
       if (found) onFound(found, { ...decisions, notations: found.notations }, 'read');
       else void search(decisions, 'read');
     } else if (isCut) {
-      const next = { ...decisions, known: onBoard };
+      const next = { ...decisions, known: onBoard, corrected: correctedWith(onBoard.length - 1) };
       onDecide(next);
       void search(next, 'corrected');
     } else if (!found) {
@@ -112,6 +112,9 @@ export function useGameReading(sheets: readonly Cells[], options: ReadingOptions
     return decisions.castling?.filter(({ sheet, cell }) => cells[sheet] !== cell);
   };
   const upTo = (ply: number) => onBoard.slice(0, ply);
+  function correctedWith(ply: number): readonly number[] {
+    return [...new Set([...(decisions.corrected ?? []), ply])].sort((a, b) => a - b);
+  }
 
   return {
     found,
@@ -130,7 +133,10 @@ export function useGameReading(sheets: readonly Cells[], options: ReadingOptions
     },
     /** All moves before this one are right, but this one should be `san`. */
     correct: (ply: number, san: string) =>
-      decide({ known: [...upTo(ply), san], castling: castlingElsewhere(ply) }, 'corrected'),
+      decide(
+        { known: [...upTo(ply), san], castling: castlingElsewhere(ply), corrected: correctedWith(ply) },
+        'corrected',
+      ),
     /** Goes back to how it was before a correction. */
     restore: (before: { readonly decisions: Decisions; readonly found: FoundGame }) => {
       running.current?.abort();

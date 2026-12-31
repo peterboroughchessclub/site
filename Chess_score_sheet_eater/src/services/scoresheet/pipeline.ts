@@ -71,8 +71,15 @@ const WORKING_HEIGHT = 1600;
 /** How much darker than the paper around it a faint rule is, of 255, and how long the part that is seen. */
 const FAINT = 4;
 const FAINT_LENGTH = 34;
-const CELL_WIDTH = 288;
 const CELL_HEIGHT = 128;
+/**
+ * How wide the picture of a cell is. The reader learned from cells up to about 2.7 times as wide as high. In wider ones
+ * that width would squeeze the writing, so they get a wider picture, up to the widest that the reader sees whole. See
+ * "The shape of a cell" in docs/architecture.md.
+ */
+const CELL_WIDTH = 288;
+const WIDEST_CELL = 450;
+const USUAL_SHAPE = 2.7;
 /** Pixels of a cut-out name for each unit of `HEADER`. */
 const NAME_SCALE = 5;
 /** Writing spills over the rules, so each crop takes in a little of its surroundings. */
@@ -360,10 +367,15 @@ export class ScoresheetPipeline {
 
     grids.forEach(({ nodes, found }, block) => {
       const own = blockOf(form, block);
-      for (let row = 0; row < own.rows; row++) {
+      const rows = Array.from({ length: own.rows }, (_, row) => row);
+      const widths = {
+        white: pictureWidth(rows.map((row) => cellQuad(own, nodes, row, 'white'))),
+        black: pictureWidth(rows.map((row) => cellQuad(own, nodes, row, 'black'))),
+      };
+      for (const row of rows) {
         for (const side of ['white', 'black'] as const) {
           const number = moveNumber(form, block, row);
-          cut.push(this.cutCell(cellQuad(own, nodes, row, side), number, side));
+          cut.push(this.cutCell(cellQuad(own, nodes, row, side), number, side, widths[side]));
         }
       }
       const fraction = ({ x, y }: Point) => ({ x: x / evened.cols, y: y / evened.rows });
@@ -459,7 +471,7 @@ export class ScoresheetPipeline {
     });
   }
 
-  private cutCell(quad: Quad, number: number, side: Side): CutCell {
+  private cutCell(quad: Quad, number: number, side: Side, imageWidth: number): CutCell {
     const { full, evened } = this.require();
     const scale = full.rows / evened.rows;
     return this.withMats((track) => {
@@ -476,7 +488,7 @@ export class ScoresheetPipeline {
         return this.warp(source, toPhoto, width, height, 255, track);
       };
 
-      const image = toGray(cut(full, scale, SPILL, CELL_WIDTH, CELL_HEIGHT));
+      const image = toGray(cut(full, scale, SPILL, imageWidth, CELL_HEIGHT));
       // Negative spill: stay clear of the rules when judging whether there is any writing.
       const inside = cut(evened, 1, { x: -0.08, y: -0.15 }, 72, 24);
       // Tails of letters hang into the cell below, but not past its upper part.
@@ -598,6 +610,19 @@ function flatCorners(form: BlockForm): Quad {
     flatNode(form, bottom, 0),
   ];
 }
+
+/** The same for a whole column, because a row that lies a little closer to the next has no other writing. */
+function pictureWidth(cells: readonly Quad[]): number {
+  const shape = cells.reduce((sum, cell) => sum + proportions(cell), 0) / Math.max(1, cells.length);
+  return Math.round(Math.min(WIDEST_CELL, CELL_WIDTH * Math.max(1, shape / USUAL_SHAPE)));
+}
+
+/** How many times as wide as high. */
+function proportions([a, b, c, d]: Quad): number {
+  const length = (from: Point, to: Point) => Math.hypot(to.x - from.x, to.y - from.y);
+  return (length(a, b) + length(d, c)) / (length(a, d) + length(b, c));
+}
+
 /** The corners that a person can drag. */
 function outerCorners(form: BlockForm, nodes: Nodes): Quad {
   const first = nodes[form.top];

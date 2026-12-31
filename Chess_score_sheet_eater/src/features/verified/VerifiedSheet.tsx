@@ -12,6 +12,7 @@ import {
   packSheet,
   sharedArea,
   type PlayerNames,
+  type ReadingHistory,
 } from '../../core/scoresheet/shared-sheet';
 import { pictureOfMoves } from '../../services/pictures';
 import type { FoundGame } from '../../services/reconstruction/messages';
@@ -37,6 +38,7 @@ interface VerifiedSheetProps {
   sheet: Sheet;
   /** What the app made of it, or null if that is no game. */
   found: FoundGame | null;
+  history: ReadingHistory | null;
   /** As typed or corrected. Empty if unknown. */
   names: PlayerNames;
   details: GameDetails;
@@ -153,7 +155,7 @@ interface VerifyFormProps extends VerifiedSheetProps {
   onClose: () => void;
 }
 
-function VerifyForm({ before, gameId, index, sheet, found, names, details, doubts, onSent, onClose }: VerifyFormProps) {
+function VerifyForm({ before, gameId, index, sheet, found, history, names, details, doubts, onSent, onClose }: VerifyFormProps) {
   const feedbackId = useId();
   const [feedback, setFeedback] = useState(before.at(-1)?.feedback ?? '');
   const [result, setResult] = useState<'right' | 'wrong' | null>(found ? null : 'wrong');
@@ -227,6 +229,7 @@ function VerifyForm({ before, gameId, index, sheet, found, names, details, doubt
       names: shared,
       game: details,
       feedback,
+      history: found && history,
     });
     return packSheet(description, blob);
   }

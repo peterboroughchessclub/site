@@ -3,8 +3,10 @@ import { useSession } from '../../app/session-context';
 import { Button } from '../../components/Button';
 import { Notice } from '../../components/Notice';
 import { detailsOf, tagOf } from '../../core/chess/game';
+import type { ReadingHistory } from '../../core/scoresheet/shared-sheet';
 import type { FoundGame } from '../../services/reconstruction/messages';
 import { canSend } from '../../services/shared-sheets';
+import type { Decisions } from '../../services/storage';
 import { PlayersSection } from '../players/PlayersSection';
 import type { NameStatus } from '../players/useNameReading';
 import { GameFields } from '../sharing/GameFields';
@@ -20,6 +22,7 @@ interface SendViewProps {
   onShow: (index: number) => void;
   /** Null if no game was made of the sheets. */
   found: FoundGame | null;
+  decisions: Decisions;
   /** Whether the moves are still being read, so that `found` may yet come. */
   isReading: boolean;
   isSent: boolean;
@@ -28,6 +31,11 @@ interface SendViewProps {
   /** Called after a sheet was sent or deleted. */
   onSentChange: () => void;
   onNew: () => void;
+}
+
+/** Null for a scan from before this was kept. */
+function historyOf({ first, corrected = [], known }: Decisions): ReadingHistory | null {
+  return first ? { first, corrected, checked: known.length } : null;
 }
 
 /** The last step: the names, and sharing the sheet. */
@@ -68,6 +76,7 @@ export function SendView(props: SendViewProps) {
             index={shown}
             sheet={sheet}
             found={found}
+            history={historyOf(props.decisions)}
             names={{ white: tagOf(game, 'White').trim(), black: tagOf(game, 'Black').trim() }}
             details={detailsOf(game)}
             doubts={doubts.length}

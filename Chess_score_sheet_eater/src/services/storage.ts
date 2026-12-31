@@ -49,6 +49,10 @@ export interface Decisions {
   readonly ends: readonly (number | null)[];
   /** Missing in scans saved by earlier versions. */
   readonly castling?: readonly Castling[] | undefined;
+  /** The game as the app first read it, before anyone corrected anything. Missing in older scans. */
+  readonly first?: readonly string[] | undefined;
+  /** The moves that the user replaced, counted from 0. */
+  readonly corrected?: readonly number[] | undefined;
 }
 
 /**

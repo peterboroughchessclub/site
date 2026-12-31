@@ -3,6 +3,7 @@
     python training/update.py remember                keep the owner's password on this computer, once
     python training/update.py collect                 fetch new sheets, and remove withdrawn ones
     python training/update.py review                  make a picture of each, to check it
+    python training/update.py changes                 what the app would still get wrong on checked sheets
     python training/update.py add ID --use test       use one, for testing or for training
     python training/update.py solve ID --moves "..."   give the moves of a sheet that the app got wrong
     python training/update.py drop ID                 delete one that is no good
@@ -236,6 +237,8 @@ def review() -> None:
             print("  Look well at:", "; ".join(odd))
         if sheet.get("names"):
             print("  Has the players' names, with their permission to publish them. A test sheet's PGN will show them.")
+        if sheet.get("history"):
+            print("  " + told(sheet))
         if sheet.get("game"):
             print("  The game:", ", ".join(value for value in sheet["game"].values() if value not in ("", "*")))
         if sheet.get("feedback"):
@@ -243,6 +246,39 @@ def review() -> None:
         print(f"  Look at {path.with_suffix('.jpg').relative_to(ROOT)}: no names or anything else private?")
         if looked["cells"]:
             print(f"  Look at {path.with_suffix('.cells.png').relative_to(ROOT)}: does each cell say what is under it?")
+
+
+def move_name(ply: int) -> str:
+    return f"{ply // 2 + 1}{'wb'[ply % 2]}"
+
+
+def told(sheet: dict) -> str:
+    """What the app read before anyone changed it, and what the sender did about it."""
+    first, corrected, checked = (sheet["history"][key] for key in ("first", "corrected", "checked"))
+    moves = sheet["moves"]
+    changed = [
+        f"{move_name(ply)} {first[ply] if ply < len(first) else 'nothing'} -> {moves[ply]}"
+        for ply in corrected
+        if ply < len(moves)
+    ]
+    return f"The sender confirmed {min(checked, len(moves))} of {len(moves)} moves, and corrected: {', '.join(changed) or 'none'}"
+
+
+def changes() -> None:
+    """Reads the checked sheets once more, as the app does now. So a change to the app can be tried on them."""
+    for path in INCOMING.glob("*.changes.json"):
+        path.unlink()
+    if not list(INCOMING.glob("*.pgm")):
+        raise SystemExit("Run 'review' first.")
+    npm_measure("changes", CHANGES="1")
+    for path in sorted(INCOMING.glob("*.changes.json")):
+        found = json.loads(path.read_text(encoding="utf8"))
+        print(f"\n{path.name[:8]}: {found['corrections']} corrections in {found['played']} moves, {found['rightAtOnce']} right at once")
+        for move in found["wrong"]:
+            seen = f"cell {move['cell']} looks like '{move['reads']}'" if move["cell"] else "not written on the sheet"
+            offered = "" if move["offered"] else ", and not offered"
+            sure = f"{move['probability']:.0%} sure"
+            print(f"  {move_name(move['ply'])}: {move['was'] or 'nothing'} -> {move['now']}  ({seen}; {sure}{offered})")
 
 
 def indented(text: str) -> str:
@@ -276,8 +312,8 @@ def draw_cells(cells: list[dict], raw: bytes, target: Path) -> None:
     page.save(target)
 
 
-def solve(start: str, text: str, skip: str, notation: str | None) -> None:
-    """Turns a sheet that went wrong into one like the others, once someone has read it."""
+def solve(start: str, text: str, skip: str, unwritten: str, notation: str | None) -> None:
+    """Turns a sheet that went wrong, or whose sender missed a mistake, into a right one, once someone has read it."""
     path = find_incoming(start)
     sheet, photo = read(path)
     looked = path.with_suffix(".cells.json")
@@ -288,15 +324,22 @@ def solve(start: str, text: str, skip: str, notation: str | None) -> None:
         raise SystemExit("The app finds no grid on this sheet, so it cannot be used yet.")
     moves = [move for move in re.sub(r"\d+\.+", " ", text).split() if move not in ("*", "1-0", "0-1", "1/2-1/2")]
     skipped = {cell for cell in skip.split(",") if cell}
-    # The next move goes in the next cell, except where someone skipped one.
+    forgotten = {cell for cell in unwritten.split(",") if cell}
+    # The next move goes in the next cell, except where someone skipped one, or forgot to write.
     cells: dict[str, int] = {}
     index = 0
     for ply in range(len(moves)):
         while f"{index // 2 + 1}{'wb'[index % 2]}" in skipped:
             index += 1
-        cells[f"{index // 2 + 1}{'wb'[index % 2]}"] = ply
+        cell = f"{index // 2 + 1}{'wb'[index % 2]}"
+        if cell not in forgotten:
+            cells[cell] = ply
         index += 1
-    solved = {**sheet, **grid, "result": "right", "moves": moves, "cells": cells, "unlike": []}
+    if len(cells) != len(moves) - len(forgotten):
+        raise SystemExit("--unwritten names cells after the end of the game, or that are skipped.")
+    # Fitting a grid again moves it a little, so one that someone has checked stays.
+    place = {} if sheet.get("result", "right") == "right" else grid
+    solved = {**sheet, **place, "result": "right", "moves": moves, "cells": cells, "unlike": []}
     solved["notation"] = notation or sheet["notation"]
     path.write_bytes(json.dumps(solved).encode() + b"\n" + photo)
     looked.unlink()
@@ -501,7 +544,7 @@ def main() -> None:
     sys.stdout.reconfigure(errors="replace")
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
-    for name in ("remember", "collect", "review", "accept", "status", "feedback"):
+    for name in ("remember", "collect", "review", "changes", "accept", "status", "feedback"):
         commands.add_parser(name)
     adding = commands.add_parser("add")
     adding.add_argument("id", help="its first letters are enough")
@@ -513,6 +556,7 @@ def main() -> None:
     solving.add_argument("id")
     solving.add_argument("--moves", required=True, help='the whole game: "1. e4 e5 2. Nf3"')
     solving.add_argument("--skip", default="", help="cells left empty, or crossed out: 12b,20w")
+    solving.add_argument("--unwritten", default="", help="empty cells whose move was played all the same: 29w")
     solving.add_argument("--notation", choices=["algebraic", "descriptive"], help="if the app took it for the other")
     commands.add_parser("drop").add_argument("id")
     measuring = commands.add_parser("measure")
@@ -529,10 +573,12 @@ def main() -> None:
             collect()
         case "review":
             review()
+        case "changes":
+            changes()
         case "add":
             add(options.id, options.use, options.writer, options.written, options.leave_out)
         case "solve":
-            solve(options.id, options.moves, options.skip, options.notation)
+            solve(options.id, options.moves, options.skip, options.unwritten, options.notation)
         case "drop":
             stem = find_incoming(options.id).stem
             forget_incoming(stem)

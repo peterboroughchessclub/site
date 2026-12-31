@@ -25,6 +25,7 @@ You can choose to press **Send it**. That helps the app to read more people's ha
 - the part of the photo with the moves, with the rest painted over. The app shows you that part first
 - the moves, and where they are on the sheet
 - whether you found all moves right, or the app got it wrong
+- what the app read at first, which moves you corrected, and how many you confirmed
 - the date, and whether you wrote the sheet or someone else did
 - if you wrote it, a random code that is the same for all sheets sent from your browser
 - the date, competition and result of the game, if you filled them in
@@ -47,6 +48,7 @@ You do not have to send anything, and the app works the same if you do not.
   the sheet.
 - **Your comments are never published.** Only the person named below reads them, also with the help of the tools that we improve the
   app with, such as Claude.
+- What the app read at first, and what you corrected, is not published either.
 - If we use it, everyone can see all the rest that is listed above. It becomes part of the app's
   [public files on GitHub](https://github.com/peterboroughchessclub/site/tree/main/Chess_score_sheet_eater).
   The reader that learned from it is public too.

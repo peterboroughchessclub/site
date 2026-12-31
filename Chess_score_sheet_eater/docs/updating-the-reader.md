@@ -56,10 +56,28 @@ guess. Read the picture, work out the game, and give its moves. Then `review` ag
 training\.venv\Scripts\python training\update.py solve 5e6f --moves "1. e4 c6 2. d4 d5" --skip 9b
 ```
 
-`--skip` is for cells that hold no move of the game. If no grid is found on it, the sheet cannot be used yet: it shows what
+`--skip` is for cells that hold no move of the game, and `--unwritten` for empty cells whose move was played all the same. `solve`
+also repairs a sheet whose sender missed a mistake, or that has its moves beside the wrong cells. `review` also says what the app read
+at first, which moves the sender corrected, and how many they confirmed. Look best at the moves nobody confirmed. If no grid is found on it, the sheet cannot be used yet: it shows what
 `src/core/scoresheet/find-form.ts` has to learn. Improve that, or drop the sheet within the 12 months of the privacy notice.
 
-### 3. Add the good ones, each for one use
+### 3. Learn from the corrections
+
+```powershell
+training\.venv\Scripts\python training\update.py changes
+```
+
+It reads the checked sheets once more, as the app does now, and lists each move that a careful user would still have to correct, with
+what the reader saw in its cell. That takes about two minutes. Look for what they have in common:
+
+- **The reader sees something else** in the cell: compare it with the picture. Is the crop wrong, or does the reader need training?
+- **It reads the cell well**, but the game has another move: then look at the search.
+- **Not offered**, or very sure and wrong: these cost a user most.
+
+Try a change first on the test sheets, and keep it only if it also helps, or does no harm, on these. Run `changes` before and after, and
+`measure` as in step 5.
+
+### 4. Add the good ones, each for one use
 
 ```powershell
 training\.venv\Scripts\python training\update.py add 1a2b --use test
@@ -83,9 +101,9 @@ training\.venv\Scripts\python training\update.py feedback
 
 `add` updates `measure/sheets.json` and makes the public copy in `shared-sheets`.
 
-### 4. Measure, and train if there is something to learn from
+### 5. Measure, and train if there is something to learn from
 
-Only new test sheets? Then save the new figures, and go to step 6:
+Only new test sheets? Then save the new figures, and go to step 7:
 
 ```powershell
 training\.venv\Scripts\python training\update.py measure --save "Two more test sheets"
@@ -100,7 +118,7 @@ training\.venv\Scripts\python training\update.py train
 It measures the present reader, trains a new one from it, and measures that on the same sheets. Nothing in the app changes yet.
 `--everything` starts from nothing and takes well over an hour: worth it after some twenty new training sheets, or when `train` no longer helps.
 
-### 5. Accept the new reader, or not
+### 6. Accept the new reader, or not
 
 Accept it if it needs fewer corrections in total **and** no writer is clearly worse off. One or two corrections are chance.
 
@@ -111,7 +129,7 @@ training\.venv\Scripts\python training\update.py accept
 This puts it in the app, keeps the old one in `training/runs`, and adds a line to `measure/results.json`. If it is not better, do
 nothing: the app still has the old one. The new sheets are kept, and help the next time. Save the figures with `measure --save`.
 
-### 6. Check, commit and publish
+### 7. Check, commit and publish
 
 ```powershell
 npm run typecheck
@@ -123,7 +141,7 @@ Work on a branch. What may change: `measure/sheets.json`, `measure/results.json`
 `tests/fixtures/ctc.json`. Look at every picture in `shared-sheets` that is new: **once pushed, it is public for good.**
 
 **Pushing any branch makes the pictures public. Pushing to `main` also publishes the website.** So Claude shows the owner the figures
-from step 4 and asks before the first push. A few minutes after the push to `main`, open the live app and scan a sheet.
+from step 5 and asks before the first push. A few minutes after the push to `main`, open the live app and scan a sheet.
 
 ## If a sheet is withdrawn
 

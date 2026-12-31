@@ -62,6 +62,17 @@ export interface SharedSheet {
   readonly game?: GameDetails;
   /** What the sender wants to say about it. For us only: it is never published. */
   readonly feedback?: string;
+  /** What the app read, and what the sender changed. Missing in sheets from before this was kept. */
+  readonly history?: ReadingHistory;
+}
+
+export interface ReadingHistory {
+  /** The game as the app first read it, in standard notation. */
+  readonly first: readonly string[];
+  /** The moves that the sender replaced, counted from 0. Those after them may then have changed by themselves. */
+  readonly corrected: readonly number[];
+  /** How many moves the sender said were right, from the first one on. */
+  readonly checked: number;
 }
 
 export interface PlayerNames {
@@ -152,9 +163,10 @@ interface SheetFacts {
   readonly game: GameDetails;
   /** As typed. */
   readonly feedback: string;
+  readonly history: ReadingHistory | null;
 }
 
-export function describeSheet({ moves, sheet, cells, names, game, feedback, ...facts }: SheetFacts): SharedSheet {
+export function describeSheet({ moves, sheet, cells, names, game, feedback, history, ...facts }: SheetFacts): SharedSheet {
   const said = feedback.replace(UNSEEN, ' ').trim();
   const held: Record<string, number> = {};
   const unlike: string[] = [];
@@ -176,6 +188,7 @@ export function describeSheet({ moves, sheet, cells, names, game, feedback, ...f
     ...(names ? { names } : {}),
     ...(listDetails(game) ? { game } : {}),
     ...(said ? { feedback: said } : {}),
+    ...(history ? { history } : {}),
   };
 }
 
@@ -228,8 +241,7 @@ function checkSheet(value: unknown): SharedSheet | null {
   if (notation !== 'algebraic' && notation !== 'descriptive') return null;
   if (writer !== null && !isId(writer)) return null;
   if (permission !== (writer === null ? 'given' : 'own')) return null;
-  if (!Array.isArray(moves) || (moves.length === 0 && result === 'right') || moves.length > 400) return null;
-  if (!moves.every((move): move is string => typeof move === 'string' && SAN.test(move))) return null;
+  if (!isGame(moves) || (moves.length === 0 && result === 'right')) return null;
   const part = checkBox(box);
   if (!part || !Array.isArray(corners) || corners.length !== blocksIn(known)) return null;
   const quads = corners.map(checkQuad);
@@ -243,9 +255,10 @@ function checkSheet(value: unknown): SharedSheet | null {
   const given = (value as Record<string, unknown>)['names'];
   const names = given === undefined ? undefined : checkNames(given);
   if (names === null) return null;
-  const { game, feedback } = value as Record<string, unknown>;
+  const { game, feedback, history } = value as Record<string, unknown>;
   const details = game === undefined ? undefined : checkDetails(game);
-  if (details === null || (feedback !== undefined && !isFeedback(feedback))) return null;
+  const past = history === undefined ? undefined : checkHistory(history);
+  if (details === null || past === null || (feedback !== undefined && !isFeedback(feedback))) return null;
   if (!Array.isArray(unlike) || !unlike.every((cell) => typeof cell === 'string' && cell in cells)) return null;
   return {
     version: VERSION,
@@ -264,7 +277,23 @@ function checkSheet(value: unknown): SharedSheet | null {
     ...(names ? { names } : {}),
     ...(details ? { game: details } : {}),
     ...(feedback !== undefined ? { feedback } : {}),
+    ...(past ? { history: past } : {}),
   };
+}
+
+const MOST_MOVES = 400;
+const isGame = (value: unknown): value is string[] =>
+  Array.isArray(value) &&
+  value.length <= MOST_MOVES &&
+  value.every((move) => typeof move === 'string' && SAN.test(move));
+
+function checkHistory(value: unknown): ReadingHistory | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const { first, corrected, checked } = value as Record<string, unknown>;
+  const isPlace = (n: unknown): n is number => Number.isInteger(n) && Number(n) >= 0 && Number(n) <= MOST_MOVES;
+  if (!isGame(first) || !isPlace(checked)) return null;
+  if (!Array.isArray(corrected) || corrected.length > MOST_MOVES || !corrected.every(isPlace)) return null;
+  return { first, corrected, checked };
 }
 
 const isFeedback = (value: unknown): value is string =>

@@ -20,6 +20,18 @@ export interface Review {
   readonly sureAndRight: number;
   /** Moves that were right, but marked as uncertain all the same. */
   readonly needlesslyAsked: number;
+  readonly wrong: readonly Wrong[];
+}
+
+/** A move that had to be corrected, although everything before it was right. */
+export interface Wrong {
+  /** Counted from 0. */
+  readonly ply: number;
+  readonly was: string | null;
+  readonly now: string;
+  /** How sure the app was. */
+  readonly probability: number;
+  readonly offered: boolean;
 }
 
 /**
@@ -60,6 +72,7 @@ async function reviewWith(judge: PositionJudge, game: Game, sheets: readonly Wri
   const truth = game.moves.map(({ san }) => san);
   const start = parseFen(game.startFen);
   const count = { rightAtOnce: 0, corrections: 0, offered: 0, sure: 0, sureAndRight: 0, needlesslyAsked: 0 };
+  const wrong: Wrong[] = [];
   let checked = 0;
 
   for (let round = 0; checked < truth.length; round++) {
@@ -77,16 +90,18 @@ async function reviewWith(judge: PositionJudge, game: Game, sheets: readonly Wri
       if (right && doubtful.has(checked)) count.needlesslyAsked += 1;
       if (right) continue;
       count.corrections += 1;
-      if (move?.alternatives.some((option) => option.san === san)) count.offered += 1;
+      const offered = move?.alternatives.some((option) => option.san === san) ?? false;
+      if (offered) count.offered += 1;
+      wrong.push({ ply: checked, was: move?.san ?? null, now: san ?? '', probability: move?.probability ?? 0, offered });
       checked += 1;
       break;
     }
   }
-  return { played: truth.length, ...count };
+  return { played: truth.length, ...count, wrong };
 }
 
 export function reviewRow(reviews: readonly Review[]) {
-  const sum = (key: keyof Review) => reviews.reduce((total, one) => total + one[key], 0);
+  const sum = (key: Exclude<keyof Review, 'wrong'>) => reviews.reduce((total, one) => total + one[key], 0);
   const percent = (part: number, whole: number) =>
     whole === 0 ? '-' : `${Math.round((100 * part) / whole)}%`;
   return {

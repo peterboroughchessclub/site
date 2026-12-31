@@ -233,7 +233,10 @@ function Scan({ gameId, saved, first, onPhoto, onSave, onNew, onDiscard }: ScanP
     else dispatch({ type: 'scanRead', id: gameId, game: next, doubts: left });
     // After the moves, so that a phone does not hold two models in its memory at once.
     names.readOnce();
-    setDecisions({ ...used, delivered: true });
+    // After a change of the grid it is a new reading, unless some of its moves were given.
+    const isFirst = !used.first || (!used.delivered && used.known.length === 0);
+    const history = isFirst ? { first: result.moves.map(({ san }) => san), corrected: [] } : {};
+    setDecisions({ ...used, ...history, delivered: true });
 
     if (news === 'checked') return;
     if (news === 'read' || goOn.current) check(left[0] ?? null);
@@ -386,6 +389,7 @@ function Scan({ gameId, saved, first, onPhoto, onSave, onNew, onDiscard }: ScanP
             shown={shown}
             onShow={setShown}
             found={delivered && !progress && !isMismatch && found?.moves.length ? found : null}
+            decisions={decisions}
             isReading={progress !== null}
             nameStatus={names.status}
             onReadNames={names.read}

@@ -33,6 +33,7 @@ function description(writer: string | null = id, names: { white: string; black: 
     names,
     game,
     feedback,
+    history: null,
   });
 }
 
@@ -75,6 +76,15 @@ describe('a verified sheet', () => {
     for (const feedback of ['', 7, 'x'.repeat(1001), 'a\u001b[2J']) {
       expect(unpackSheet(await pack({ ...said, feedback }))).toBeNull();
     }
+  });
+
+  it('has what the app first read, and what was corrected', async () => {
+    expect(description()).not.toHaveProperty('history');
+    const history = { first: ['e4', 'c5'], corrected: [1], checked: 2 };
+    const known = { ...description(), history };
+    expect(unpackSheet(await pack({ ...known, history: { ...history, note: 'Anna' } }))?.sheet).toEqual(known);
+    const wrong = [null, 'e4', { ...history, first: ['<b>'] }, { ...history, corrected: [-1] }, { ...history, checked: 'all' }];
+    for (const change of wrong) expect(unpackSheet(await pack({ ...known, history: change }))).toBeNull();
   });
 
   it('keeps nothing that does not belong, and refuses what does not fit', async () => {

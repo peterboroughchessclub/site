@@ -144,6 +144,7 @@ describe('a verified sheet', () => {
         index={0}
         sheet={sheet}
         found={FOUND}
+        history={{ first: ['e4', 'e5', 'Nc3'], corrected: [2], checked: 3 }}
         names={names}
         details={details}
         doubts={1}
@@ -189,6 +190,7 @@ describe('a verified sheet', () => {
       moves: ['e4', 'e5', 'Nf3'],
       cells: { '1w': 0, '1b': 1, '2w': 2 },
       writer: null,
+      history: { first: ['e4', 'e5', 'Nc3'], corrected: [2], checked: 3 },
     });
     expect(unpackSheet(new Uint8Array(bytes))).not.toBeNull();
   });
