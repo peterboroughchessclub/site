@@ -160,7 +160,7 @@ describe('a verified sheet', () => {
     const send = isFirst ? 'Send it' : 'Send the new version';
     await user.click(screen.getByRole('radio', { name: result }));
     expect(await screen.findByAltText(/part of your sheet|part that will be sent/)).toBeInTheDocument();
-    await user.click(screen.getByLabelText(/shows no names/));
+    await user.click(screen.getByLabelText(/shows nothing private/));
     expect(screen.getByRole('button', { name: 'Save the file' })).toBeDisabled();
     expect(screen.getByRole('button', { name: send })).toBeDisabled();
     // This page belongs to the website, not to the app: docs/score-sheet-privacy.md.
@@ -244,9 +244,9 @@ describe('a verified sheet', () => {
     await fill(user, /I gave up/);
     // The names are asked about again, because this is another picture.
     await user.click(screen.getByRole('radio', { name: /I compared every move/ }));
-    expect(screen.getByLabelText(/shows no names/)).not.toBeChecked();
+    expect(screen.getByLabelText(/shows nothing private/)).not.toBeChecked();
     await user.click(screen.getByRole('radio', { name: /I gave up/ }));
-    await user.click(screen.getByLabelText(/shows no names/));
+    await user.click(screen.getByLabelText(/shows nothing private/));
 
     screen.getByRole('button', { name: /^Top left corner/ }).focus();
     await user.keyboard('{Shift>}{ArrowDown}{/Shift}');

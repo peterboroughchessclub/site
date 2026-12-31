@@ -149,6 +149,12 @@ describe.each(FORMS)('snapGrid on $name', (known) => {
     expect(largestError(snapGrid(form, horizontal, vertical), node)).toBeLessThan(5);
   });
 
+  it('follows rows that get higher towards the camera, between corners placed by hand', () => {
+    const bend = (line: number) => ({ x: 0, y: -38 * Math.sin((line / last) * Math.PI) });
+    const { horizontal, vertical, node } = draw(bend);
+    expect(largestError(snapGrid(form, horizontal, vertical, true), node)).toBeLessThan(6);
+  });
+
   it('estimates crossings hidden by a thumb from their neighbours', () => {
     const thumb = ({ x, y }: Point) => x < 150 && y > 450 && y < 570;
     const { horizontal, vertical, node } = draw(curl, thumb);

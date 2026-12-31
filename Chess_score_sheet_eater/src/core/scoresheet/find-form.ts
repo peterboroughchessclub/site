@@ -176,40 +176,26 @@ function follow(seed: Rule, rules: ReadonlySet<Rule>, direction: 1 | -1, height:
   }
 }
 
-/** Numbers the rules, keeps the longest evenly spaced part, and fills in what is missing. */
+/** Rules at one distance from each other, with the row that each one is below. */
+interface Run {
+  readonly part: readonly { readonly rule: Rule; readonly at: number }[];
+  readonly headed: boolean;
+  /** How far the gaps are from whole rows, on average. */
+  readonly misfit: number;
+}
+
+/**
+ * Numbers the rules, keeps the longest evenly spaced part, and fills in what is missing. Rows further from the camera are
+ * closer together, so where several rules in a row are hidden, their number depends on the rows counted before. Hence it
+ * counts from both ends: where most rules are seen, the distance is known by the time it reaches a gap.
+ */
 function evenlySpaced(members: readonly Rule[]): Stack | null {
   if (members.length < 6) return null;
-  const gaps = members.slice(1).map((rule, index) => middle(rule) - middle(members[index] ?? rule));
-  const usual = median(gaps);
-  let best: { rule: Rule; at: number }[] = [];
-  let part: { rule: Rule; at: number }[] = [];
-  let bestHeaded = false;
-  let headed = false;
-  let pitch = usual;
-  members.forEach((rule) => {
-    const before = part.at(-1);
-    if (before) {
-      const gap = middle(rule) - middle(before.rule);
-      // Double lines, or a stroke of writing just beside one.
-      if (gap < pitch * 0.4) return;
-      const rows = Math.round(gap / pitch);
-      if (Math.abs(gap / pitch - rows) > 0.27 * Math.sqrt(rows) || rows > 5) {
-        // The rules before this one stand at another distance.
-        headed = gap < pitch * 2.5 && part.length <= 3;
-        part = [];
-        pitch = usual;
-      } else {
-        // Rows further from the camera are closer together.
-        pitch = pitch * 0.7 + (gap / rows) * 0.3;
-        part.push({ rule, at: before.at + rows });
-      }
-    }
-    if (part.length === 0) part.push({ rule, at: 0 });
-    if (part.length > best.length) {
-      best = part;
-      bestHeaded = headed;
-    }
-  });
+  const down = countRows(members, 1);
+  const up = countRows(members.toReversed(), -1);
+  const isUp = up.part.length > down.part.length || (up.part.length === down.part.length && up.misfit < down.misfit);
+  const last = up.part.at(-1)?.at ?? 0;
+  const best = isUp ? up.part.map(({ rule, at }) => ({ rule, at: last - at })).reverse() : down.part;
   if (best.length < 6) return null;
 
   const rules: Rule[] = [];
@@ -222,7 +208,43 @@ function evenlySpaced(members: readonly Rule[]): Stack | null {
     }
     rules.push(rule);
   });
-  return { rules, headed: bestHeaded };
+  // Only on the way down is it clear what stands above.
+  return { rules, headed: down.headed };
+}
+
+function countRows(members: readonly Rule[], direction: 1 | -1): Run {
+  const gapOf = (from: Rule, to: Rule) => (middle(to) - middle(from)) * direction;
+  const usual = median(members.slice(1).map((rule, index) => gapOf(members[index] ?? rule, rule)));
+  let best: Run = { part: [], headed: false, misfit: 0 };
+  let part: { rule: Rule; at: number }[] = [];
+  let headed = false;
+  let pitch = usual;
+  let misfit = 0;
+  for (const rule of members) {
+    const before = part.at(-1);
+    if (before) {
+      const gap = gapOf(before.rule, rule);
+      // Double lines, or a stroke of writing just beside one.
+      if (gap < pitch * 0.4) continue;
+      const rows = Math.round(gap / pitch);
+      const off = Math.abs(gap / pitch - rows);
+      if (off > 0.27 * Math.sqrt(rows) || rows > 5) {
+        // The rules before this one stand at another distance.
+        headed = gap < pitch * 2.5 && part.length <= 3;
+        part = [];
+        pitch = usual;
+        misfit = 0;
+      } else {
+        // Rows further from the camera are closer together.
+        pitch = pitch * 0.7 + (gap / rows) * 0.3;
+        misfit += off;
+        part.push({ rule, at: before.at + rows });
+      }
+    }
+    if (part.length === 0) part.push({ rule, at: 0 });
+    if (part.length > best.part.length) best = { part: [...part], headed, misfit: misfit / part.length };
+  }
+  return best;
 }
 
 /** Where writing covers the end of a rule it seems shorter, so each end is held against those near it. */

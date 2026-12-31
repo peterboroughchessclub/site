@@ -243,7 +243,7 @@ def review() -> None:
             print("  The game:", ", ".join(value for value in sheet["game"].values() if value not in ("", "*")))
         if sheet.get("feedback"):
             print("  THE SENDER SAYS (private, so do not publish it):", indented(sheet["feedback"]), sep="\n")
-        print(f"  Look at {path.with_suffix('.jpg').relative_to(ROOT)}: no names or anything else private?")
+        print(f"  Look at {path.with_suffix('.jpg').relative_to(ROOT)}: nothing private? Names are fine if saved after 2026-12-31.")
         if looked["cells"]:
             print(f"  Look at {path.with_suffix('.cells.png').relative_to(ROOT)}: does each cell say what is under it?")
 

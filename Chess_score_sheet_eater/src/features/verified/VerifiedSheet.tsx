@@ -162,7 +162,7 @@ function VerifyForm({ before, gameId, index, sheet, found, history, names, detai
   /** Around the moves, for a sheet whose grid may be wrong as well. */
   const [part, setPart] = useState(() => partOf(sheet));
   const [picture, setPicture] = useState<Blob | null>(null);
-  const [nameless, setNameless] = useState(false);
+  const [isPublishable, setPublishable] = useState(false);
   const [writer, setWriter] = useState<'me' | 'other' | null>(null);
   /** The details that may be published, or null without permission. It is not permission for others typed later. */
   const [permittedFor, setPermittedFor] = useState<string | null>(null);
@@ -196,7 +196,7 @@ function VerifyForm({ before, gameId, index, sheet, found, history, names, detai
     };
   }, [photo, reading, result]);
 
-  const ready = (result === 'right' ? picture !== null : result === 'wrong') && nameless && writer !== null && permitted && !busy;
+  const ready = (result === 'right' ? picture !== null : result === 'wrong') && isPublishable && writer !== null && permitted && !busy;
 
   /** Permission for one person's handwriting is not permission for another's. */
   function chooseWriter(next: 'me' | 'other') {
@@ -206,7 +206,7 @@ function VerifyForm({ before, gameId, index, sheet, found, history, names, detai
 
   /** What is written about a picture has to be about that picture, so the names are asked about again. */
   function chooseResult(next: 'right' | 'wrong') {
-    if (next !== result) setNameless(false);
+    if (next !== result) setPublishable(false);
     setResult(next);
   }
 
@@ -306,8 +306,9 @@ function VerifyForm({ before, gameId, index, sheet, found, history, names, detai
         </figure>
       )}
       <label className={styles.choice}>
-        <input type="checkbox" checked={nameless} onChange={(event) => setNameless(event.target.checked)} />
-        The picture shows no names or anything else private.
+        <input type="checkbox" checked={isPublishable} onChange={(event) => setPublishable(event.target.checked)} />
+        The picture shows nothing private. If there are names in it, everyone named has given permission to publish them, and
+        is 18 or older.
       </label>
       <fieldset className={styles.choices}>
         <legend>Who wrote this sheet?</legend>

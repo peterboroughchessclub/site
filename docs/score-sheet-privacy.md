@@ -29,10 +29,12 @@ You can choose to press **Send it**. That helps the app to read more people's ha
 - the date, and whether you wrote the sheet or someone else did
 - if you wrote it, a random code that is the same for all sheets sent from your browser
 - the date, competition and result of the game, if you filled them in
-- the players' names, only if you tick the box that says they agree
+- the players' names with the game, only if you tick the box that says they agree
+- any names that can be read in the picture, which you confirm that you may share
 - your comments, if you write any
 
-Names are left out unless you tick that box, and the app works the same without them. Please check that the picture itself shows none.
+Names are left out unless you tick that box, and the app works the same without them. If the picture itself shows names, only send it if
+everyone named has given permission. We do not remove them from the picture.
 A date and competition can also help others to work out who played, even without names. Leave them empty if you do not want that.
 
 **What we use it for**

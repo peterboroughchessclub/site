@@ -127,6 +127,13 @@ height, and every row looks alike, so "take the nearest line" can slip by one ro
 move after it. `snap-grid.ts` instead picks the whole sequence of lines at once, charging a cost for
 sudden jumps. This is dynamic programming, and Stage 5's search will use a similar idea.
 
+**A photo taken at an angle** has much lower rows at the far end. One sheet had rows of 37 to 52 pixels. Two things went wrong, and later moves
+then looked like forgotten rows:
+
+- Where writing hid several rules, the number of rows between them was guessed from the average height. Now `find-form.ts` counts from the
+  top and from the bottom, and keeps what fits best, so it knows the local height when it reaches the gap.
+- Between corners placed by hand, the lines could not move far enough, and slipped. Now they may go further if that clearly finds more of them.
+
 If the blocks do not all stand apart, because one runs off the photo or artwork joins two, the scanner starts
 from one clear block and looks for its neighbours beside it. It keeps the start that leads to a complete set.
 

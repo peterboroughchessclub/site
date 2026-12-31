@@ -35,8 +35,10 @@ training\.venv\Scripts\python training\update.py review
 
 For each sheet it says what to look at, and makes two pictures. Open both:
 
-- **`.jpg`, the picture that will be public.** It must show no names, faces or anything else private, and really be a score sheet.
-  If the sender says that both players allow it, `review` says so, and the names go into a test sheet's PGN, not the picture.
+- **`.jpg`, the picture that will be public.** It must show nothing private, and really be a score sheet. Names in it are fine, and need no
+  cropping: the sender ticks that everyone named has given permission (the owner's decision, 31 December 2026). Sheets saved up to that day
+  were sent under an older text, which said that the picture shows no names. If one does, ask the owner before it is published.
+  If the sender also shared the names with the game, `review` says so, and they go into a test sheet's PGN.
 - **`.cells.png`, every cell with its move below it.** Red means that the reader sees something else. Does the cell say that move?
 
 It also shows the date, competition and result, which go into a test sheet's PGN, and **what the sender said about it**. That often says

@@ -41,16 +41,35 @@ export interface SnappedGrid {
  * the middle of a curled page, but never a whole one. All columns drift together where
  * the paper bends, and only a little on their own.
  */
-const REACH = { row: 30, bend: 40, column: 14 };
+const REACH = { bend: 40, column: 14 };
 /**
  * Where someone placed the corners by hand, the first and last line stay near them. All rows look
  * alike, so only that person knows which one is the first.
  */
-const PLACED = { reach: 9, perLine: 2 };
+const PLACED: Freedom = { reach: 30, atEnds: 9, perLine: 2, farCost: 0.005 };
+/**
+ * In a photo taken at an angle, rows are much lower at the far end, and corners alone do not always show that. With both
+ * ends held, the lines between can go further without all slipping together. So distance costs nothing here, because
+ * that would make one sudden slip cheaper than a long bend.
+ */
+const ANGLED: Freedom = { reach: 44, atEnds: 9, perLine: 8, farCost: 0 };
+/** How many more crossings must be found that way. Otherwise cells would move a little for nothing. */
+const CLEARLY_MORE = 0.03;
+const USUAL: Freedom = { reach: 30, atEnds: 30, perLine: 0, farCost: 0.005 };
 /** The cost of a line shifting differently from the line before it, per pixel squared. */
 const BEND_COST = 0.01;
 const MIN_STRENGTH = 0.3;
 const MAX_DISAGREEMENT = 5;
+
+/** How far each row may be from its flat position. */
+interface Freedom {
+  readonly reach: number;
+  /** For the first and last line, and how much more for each line further from them. */
+  readonly atEnds: number;
+  readonly perLine: number;
+  /** The cost of each pixel, so that not all lines slip together. */
+  readonly farCost: number;
+}
 
 interface Shift {
   readonly by: number;
@@ -68,6 +87,17 @@ export function snapGrid(
   vertical: Uint8Array,
   placed = false,
 ): SnappedGrid {
+  if (!placed) return snapWith(USUAL, form, horizontal, vertical);
+  const [near, far] = [PLACED, ANGLED].map((freedom) => snapWith(freedom, form, horizontal, vertical)) as [SnappedGrid, SnappedGrid];
+  return far.found > near.found + CLEARLY_MORE ? far : near;
+}
+
+function snapWith(
+  { reach, atEnds, perLine, farCost }: Freedom,
+  form: BlockForm,
+  horizontal: Uint8Array,
+  vertical: Uint8Array,
+): SnappedGrid {
   const { width, height } = flatSize(form);
   const across: Rules = { pixels: horizontal, toNext: width, along: 1 };
   const down: Rules = { pixels: vertical, toNext: 1, along: width };
@@ -77,18 +107,17 @@ export function snapGrid(
   // Each list follows one column from top to bottom.
   const lines = Array.from({ length: lineCount(form) }, (_, line) => line);
   const printed = lines.slice(form.firstRule);
-  const limits = printed.map((line) =>
-    placed ? PLACED.reach + PLACED.perLine * Math.min(line, lines.length - 1 - line) : REACH.row,
-  );
+  const limits = printed.map((line) => atEnds + perLine * Math.min(line, lines.length - 1 - line));
   const columnsY = form.columns.map((_, column) =>
     followLines(
       printed.map((line) => {
         const { x, y } = flatNode(form, line, column);
         const search = { expected: y, from: Math.max(x - 40, MARGIN), to: Math.min(x + 40, right) };
-        return contrastAt(search, across, REACH.row);
+        return contrastAt(search, across, reach);
       }),
-      REACH.row,
+      reach,
       limits,
+      farCost,
     ),
   );
 
@@ -171,6 +200,7 @@ function followLines(
   contrasts: readonly (readonly number[])[],
   reach: number,
   limits: readonly number[] = [],
+  farCost = USUAL.farCost,
 ): Shift[] {
   const shifts = shiftsWithin(reach);
   let totals = shifts.map(() => 0);
@@ -195,7 +225,7 @@ function followLines(
       const from = choices[index] ?? 0;
       const bend = line === 0 ? 0 : BEND_COST * (shift - (shifts[from] ?? 0)) ** 2;
       const before = line === 0 ? 0 : (previous[from] ?? 0);
-      return before - bend + (contrast[index] ?? 0) - Math.abs(shift) * 0.005;
+      return before - bend + (contrast[index] ?? 0) - Math.abs(shift) * farCost;
     });
     return choices;
   });
