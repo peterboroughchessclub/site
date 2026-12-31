@@ -134,14 +134,18 @@ const MOST_ROWS = 1500;
 const GAP_SHARE = 20;
 /** Games this much less likely than the best one are dropped at once. */
 const HOPELESS = 22;
+/** How many searches to remember. The same question often comes twice, first as a trial. */
+const MOST_REMEMBERED = 20;
+/** Stands for a known move that is still to be chosen. */
+const UNDECIDED = '?';
 /**
  * How many later cells may speak for or against a move. Looking further ahead gives false
  * certainty: after a long search all surviving games share the same early moves, only
  * because the rest had to be dropped to make room.
  */
 const LOOK_AHEAD = 6;
-/** How many positions to remember, as a limit to the memory used. */
-const MOST_POSITIONS = 60_000;
+/** How many positions to remember. More take hundreds of megabytes, which a phone may not have, and are hardly faster. */
+const MOST_POSITIONS = 12_000;
 const MAX_ALTERNATIVES = 4;
 const MAX_LOOKALIKES = 12;
 /** A move less sure than this is compared with its rivals over the whole rest of the game. */
@@ -195,7 +199,7 @@ interface Found {
 /** Work that comes up again and again in the searches of one game. */
 interface Shared {
   /** By position. */
-  readonly moves: Map<string, MovesFrom>;
+  readonly moves: Map<number, MovesFrom>;
   /** By step and move: how well the move explains each cell. */
   readonly ink: Map<Step, Map<number, readonly number[]>>;
   /** By step: the castling that seems to come after it. */
@@ -212,7 +216,7 @@ interface MovesFrom {
 interface Node {
   readonly position: Position;
   /** See `positionKey`. */
-  readonly key: string;
+  readonly key: number;
   /** How many of the known moves have been played. */
   readonly known: number;
   /** The score of the best single game reaching this position, and its last step. */
@@ -244,6 +248,8 @@ class Ways {
   /** The score of the whole game up to here, less what a later castling says against it. */
   readonly rank: number[] = [];
   top = -Infinity;
+  /** Whether these depend on a known move that is still `UNDECIDED`. */
+  needsUndecided = false;
 
   edge(index: number): Edge {
     return {
@@ -314,6 +320,8 @@ export class GameSearch {
   private readonly ink: Shared['ink'] = new Map();
   private readonly steps = new Map<string, Step>();
   private pairs: CellsOfStep[] | null = null;
+  /** By the known moves. */
+  private readonly remembered = new Map<string, { readonly pairs: CellsOfStep[]; readonly found: Reconstruction }>();
 
   constructor(start: Position, sheets: readonly WrittenSheet[]) {
     this.start = start;
@@ -322,14 +330,23 @@ export class GameSearch {
 
   /** See the function of this name. */
   reconstruct(options: SearchOptions = {}): Reconstruction {
+    const question = `${options.beam ?? ''} ${(options.known ?? []).join(' ')}`;
+    const before = this.remembered.get(question);
+    if (before) {
+      this.pairs = before.pairs;
+      return before.found;
+    }
     const { pairs, separate } = this.pairUp(options.known ?? []);
     this.pairs = pairs;
-    const found = this.search(pairs, options);
+    const game = this.search(pairs, options);
     const shared = Math.max(1, Math.min(...this.columns.map(({ length }) => length)));
-    return {
-      ...toCells(found, pairs, this.columns),
-      conflict: separate === null ? 0 : Math.max(0, separate - found.score) / shared,
+    const found = {
+      ...toCells(game, pairs, this.columns),
+      conflict: separate === null ? 0 : Math.max(0, separate - game.score) / shared,
     };
+    if (this.remembered.size >= MOST_REMEMBERED) this.remembered.clear();
+    this.remembered.set(question, { pairs, found });
+    return found;
   }
 
   /** How well the likeliest game fits, from a narrow search that does not look into any doubts. */
@@ -346,9 +363,10 @@ export class GameSearch {
     const pairs = this.pairs ?? this.pairUp((beginnings[0] ?? []).slice(0, -1)).pairs;
     const steps = this.stepsOf(pairs);
     const work = this.shared(steps);
+    const shared = this.sharedBeginning(beginnings, steps, work);
     return beginnings.map((known) => {
-      let layer = [nodeAt(this.start)];
-      for (const step of steps.slice(0, known.length + NEXT_CELLS)) {
+      let { layer } = shared;
+      for (const step of steps.slice(shared.steps, known.length + NEXT_CELLS)) {
         layer = merge(extend(layer, step, known, work, 1), known, QUICK_BEAM);
       }
       const moves: string[] = [];
@@ -358,6 +376,27 @@ export class GameSearch {
       }
       return { score: layer[0]?.best ?? -Infinity, moves };
     });
+  }
+
+  /**
+   * The beginnings mostly differ only in their last move, so as long as no game comes near that one, the same work serves
+   * them all.
+   */
+  private sharedBeginning(beginnings: readonly (readonly string[])[], steps: readonly Step[], work: Shared) {
+    let layer = [nodeAt(this.start)];
+    const [first = []] = beginnings;
+    const start = first.slice(0, -1);
+    const isShared = beginnings.every((own) => own.length === first.length && start.every((san, ply) => san === own[ply]));
+    if (!isShared) return { layer, steps: 0 };
+    const known = [...start, UNDECIDED];
+    let done = 0;
+    for (const step of steps.slice(0, start.length)) {
+      const ways = extend(layer, step, known, work, 1);
+      if (ways.needsUndecided) break;
+      layer = merge(ways, known, QUICK_BEAM);
+      done += 1;
+    }
+    return { layer, steps: done };
   }
 
   /**
@@ -463,14 +502,15 @@ export class GameSearch {
     const alone = [first, second].map((column, sheet) =>
       this.search(column.map((_, cell) => (sheet === 0 ? [cell, null] : [null, cell])), quick),
     );
-    const [one = [], two = []] = alone.map(({ moves }, sheet) => {
-      const sans = new Map(moves.map(({ step, san }) => [step, san]));
+    const [one = [], two = []] = alone.map((found, sheet) => {
+      const sans = new Map(found?.moves.map(({ step, san }) => [step, san]));
       return (this.columns[sheet] ?? []).map((_, cell) => sans.get(cell) ?? null);
     });
     const inOrder = pairInOrder(first.length, second.length);
     const lined = pairCells(one, two);
-    const pairs = this.search(lined, quick).score > this.search(inOrder, quick).score ? lined : inOrder;
-    return { pairs, separate: alone.reduce((sum, { score }) => sum + score, 0) };
+    const scoreOf = (cells: readonly CellsOfStep[]) => this.search(cells, quick).score;
+    const pairs = scoreOf(lined) > scoreOf(inOrder) ? lined : inOrder;
+    return { pairs, separate: alone.reduce((sum, found) => sum + (found?.score ?? 0), 0) };
   }
 
   private search(cells: readonly CellsOfStep[], options: SearchOptions): Found {
@@ -490,7 +530,6 @@ export class GameSearch {
   }
 
   private shared(steps: readonly Step[]): Shared {
-    if (this.moves.size > MOST_POSITIONS) this.moves.clear();
     return { moves: this.moves, ink: this.ink, castling: castlingAfter(steps) };
   }
 }
@@ -590,11 +629,13 @@ function findLayers(
   { known = [], beam = DEFAULT_BEAM, onProgress }: SearchOptions,
 ): Node[][] {
   let layer: Node[] = [nodeAt(start)];
-  return steps.map((step, index) => {
+  const layers: Node[][] = [];
+  for (const [index, step] of steps.entries()) {
     layer = merge(extend(layer, step, known, work, beam / GAP_SHARE), known, beam);
+    layers.push(layer);
     onProgress?.(index + 1, steps.length);
-    return layer;
-  });
+  }
+  return layers;
 }
 
 const nodeAt = (start: Position): Node => ({
@@ -643,7 +684,7 @@ function settle(
   later: readonly Step[],
   chosen: string,
   /** The keys of its positions after each later step. */
-  bestGame: readonly string[],
+  bestGame: readonly number[],
   known: readonly string[],
   work: Shared,
 ): Settled {
@@ -688,16 +729,8 @@ function settle(
   return { options: shares, better: likeliest === chosen ? null : likeliest };
 }
 
-/** One number for everything about a move that its spellings depend on. It is asked for very often. */
-function inkKey({ side, from, to, piece, captured, promotion, enPassant, castles, check, mate }: LegalMove): number {
-  let key = 0;
-  for (const square of [from, to]) key = key * 64 + (square.charCodeAt(0) - 97) * 8 + square.charCodeAt(1) - 49;
-  for (const letter of [piece, captured, promotion]) key = key * 7 + (letter ? PIECES.indexOf(letter) + 1 : 0);
-  key = key * 3 + (mate ? 2 : check ? 1 : 0);
-  key = key * 3 + (castles === 'long' ? 2 : castles ? 1 : 0);
-  return key * 4 + (enPassant ? 2 : 0) + (side === 'white' ? 1 : 0);
-}
-const PIECES = 'PNBRQK';
+/** Everything about a move that its spellings depend on. */
+const inkKey = ({ code }: LegalMove) => code;
 
 /**
  * Everything that could have happened at one step.
@@ -757,15 +790,17 @@ function extend(
     return Math.max(reading.unrelated - PRICE.unusedCell, ending);
   });
 
-  const movesFrom = (position: Position, key: string, played: number) => {
+  const movesFrom = (position: Position, key: number, played: number) => {
     let found = work.moves.get(key);
     if (!found) {
       const moves = legalMoves(position);
       found = { moves, inkKeys: moves.map(inkKey) };
+      if (work.moves.size >= MOST_POSITIONS) work.moves.clear();
       work.moves.set(key, found);
     }
     const required = known[played];
     if (required === undefined) return found;
+    if (required === UNDECIDED) ways.needsUndecided = true;
     const moves = found.moves.filter(({ san }) => san === required);
     return { moves, inkKeys: moves.map(inkKey) };
   };
@@ -847,28 +882,33 @@ function castlingAfter(steps: readonly Step[]): Map<Step, readonly Castling[]> {
 /** Keeps the best games, one for each position. The scores stay as they are. */
 function merge(ways: Ways, known: readonly string[], beam: number): Node[] {
   let limit = -Infinity;
-  const nodes = new Map<string, Node>();
+  const kept: Node[] = [];
+  /** By how many of the known moves were played, and position. */
+  const nodes = new Map<number, Map<number, Node>>();
   for (const index of ways.likeliestFirst()) {
     const rank = ways.rank[index] ?? 0;
     if (rank < limit) break;
     const from = ways.from[index] as Node;
     const missing = ways.missing[index] ?? NONE;
     const move = ways.move[index] ?? null;
-    const position = move?.next ?? missing.at(-1)?.next ?? from.position;
+    const last = move ?? missing.at(-1);
     const played = Math.min(known.length, from.known + missing.length + (move ? 1 : 0));
-    const own = positionKey(position);
-    const key = played === known.length ? own : `\0${played} ${own}`;
-    const node = nodes.get(key);
+    const key = last ? last.nextKey : from.key;
+    let here = nodes.get(played);
+    if (!here) nodes.set(played, (here = new Map<number, Node>()));
+    const node = here.get(key);
     // Edges arrive best first, so the first one to reach a position is its best.
     if (node) node.edges.push(ways.edge(index));
-    else if (nodes.size < beam) {
+    else if (kept.length < beam) {
       const edge = ways.edge(index);
-      nodes.set(key, { position, key: own, known: played, best: from.best + edge.score, bestEdge: edge, edges: [edge] });
+      const added = { position: last ? last.next : from.position, key, known: played, best: from.best + edge.score, bestEdge: edge, edges: [edge] };
+      here.set(key, added);
+      kept.push(added);
       // With no room for more positions, only other ways to these matter, and unlikely ones do not.
-      if (nodes.size === beam) limit = rank - GIVEN_UP;
+      if (kept.length === beam) limit = rank - GIVEN_UP;
     }
   }
-  return [...nodes.values()];
+  return kept;
 }
 
 /**
@@ -889,7 +929,7 @@ function describe(
   if (!best) return { moves: [], unused: [], score: 0 };
   const path: Edge[] = [];
   /** The positions of the best game after each step. */
-  const bestGame: string[] = [];
+  const bestGame: number[] = [];
   for (let node = best; node.bestEdge; node = node.bestEdge.from) {
     path.unshift(node.bestEdge);
     bestGame.unshift(node.key);
@@ -903,7 +943,9 @@ function describe(
     moves.push(moves.length < known.length ? { ...move, probability: 1, alternatives: [] } : move);
 
   for (const [index, { from, missing, move, matchesInk }] of path.entries()) {
-    const ways = waysFrom(from, index, layers);
+    // What was known beforehand has no rivals.
+    const isKnown = from.known + missing.length + (move ? 1 : 0) <= known.length && known.length > 0;
+    const ways = isKnown ? [] : waysFrom(from, index, layers);
     missing.forEach((own, at) => {
       const before = sansOf(missing.slice(0, at));
       const options = share(
@@ -938,7 +980,7 @@ function describe(
     if (isFirst && better !== '') {
       const ply = moves.length;
       const again = searchAgain([...moves.map(({ san }) => san), better]);
-      if (again.score > best.best) {
+      if (again && again.score > best.best) {
         const continued = continueFrom(moves, ply, again.moves);
         return {
           ...again,
@@ -952,10 +994,10 @@ function describe(
   return { moves, unused, score: best.best };
 }
 
-function lookingLike({ key }: Node, step: Step, work: Shared): string[] {
+function lookingLike({ position }: Node, step: Step, work: Shared): string[] {
   const scores = work.ink.get(step);
   if (step.length === 0 || !scores) return [];
-  return (work.moves.get(key)?.moves ?? [])
+  return legalMoves(position)
     .map((move) => ({ san: move.san, ink: (scores.get(inkKey(move)) ?? []).reduce((sum, own) => sum + own, 0) }))
     .sort((a, b) => b.ink - a.ink)
     .slice(0, MAX_LOOKALIKES)

@@ -25,6 +25,7 @@ const findGame = vi.fn<(request: { sheets: readonly ReadSheet[]; known: readonly
 vi.mock('../../src/services/position-judge', () => ({
   PositionJudge: class {
     whiteShare = () => Promise.resolve(0.5);
+    start() {}
     close() {}
   },
 }));
@@ -91,6 +92,7 @@ describe('reading a game from its cells', () => {
       score: (beginnings) => Promise.resolve(beginnings.map((moves) => ({ score: 0, moves }))),
       clashes: () => Promise.resolve([]),
       rows: () => Promise.resolve({ without: 0, rows: [] }),
+      helpers: 0,
       close: () => undefined,
     }));
     findGame.mockImplementation(({ sheets, known }) => {

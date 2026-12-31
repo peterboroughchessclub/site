@@ -55,6 +55,9 @@ export async function readGame(
   };
   await readAll(sheets, signal, report('reading'));
   signal.throwIfAborted();
+  const judge = new PositionJudge(connectWorker);
+  // It loads while the game is searched.
+  judge.start();
   const search = openSearch(
     sheets.map((cells, sheet) => {
       const end = ends[sheet] ?? cells.length;
@@ -72,9 +75,10 @@ export async function readGame(
   let found: FoundGame;
   try {
     found = await search.find(known, report('searching'));
-    found = await check(found, known.length, search, signal, report('checking'));
+    found = await check(found, known.length, search, judge, signal, report('checking'));
   } finally {
     search.close();
+    judge.close();
   }
   signal.throwIfAborted();
   remember(sheets, decisions, found);
@@ -91,14 +95,22 @@ async function check(
   found: FoundGame,
   known: number,
   search: OpenSearch,
+  judge: PositionJudge,
   signal: AbortSignal,
   onProgress: (done: number, total: number) => void,
 ): Promise<FoundGame> {
-  const judge = new PositionJudge(connectWorker);
   const stop = () => judge.close();
   signal.addEventListener('abort', stop, { once: true });
   try {
-    const judging = { known, whiteShare: judge.whiteShare, search: search.find, score: search.score, rows: search.rows, clashes: search.clashes };
+    const judging = {
+      known,
+      whiteShare: judge.whiteShare,
+      search: (sans: readonly string[]) => search.find(sans),
+      score: search.score,
+      rows: search.rows,
+      clashes: search.clashes,
+      ahead: search.helpers,
+    };
     const until = Date.now() + (known > 0 ? LONGEST_CHECK_AGAIN_MS : LONGEST_CHECK_MS);
     const isLate = () => Date.now() > until;
     const whole = await lookForRowsAgain(found, { ...judging, onProgress, isLate });
@@ -108,7 +120,6 @@ async function check(
     return found;
   } finally {
     signal.removeEventListener('abort', stop);
-    judge.close();
   }
 }
 

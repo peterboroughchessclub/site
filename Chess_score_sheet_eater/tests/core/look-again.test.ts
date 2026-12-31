@@ -51,6 +51,17 @@ describe('lookAgain', () => {
     expect(sans(again)).toBe('e4 e5 Qh5 Nc6 Qg6');
   });
 
+  it('finds the same with help from several workers, and asks nothing twice', async () => {
+    const doubtful = OPENING.map((own) => ({ ...own, probability: 0.6, alternatives: [{ san: 'a3', probability: 0.4 }] }));
+    const found = gameOf(doubtful, -10);
+    const scores = { e4: -1, e5: -1, Qh5: -1, Nc6: -1, a3: -20 };
+    const [alone, helped] = [scoring(scores), scoring(scores)];
+    const judging = { known: 0, whiteShare, search: vi.fn() };
+    const expected = await lookAgain(found, { ...judging, score: alone });
+    expect(await lookAgain(found, { ...judging, score: helped, ahead: 3 })).toEqual(expected);
+    expect(helped.mock.calls).toEqual(alone.mock.calls);
+  });
+
   it('leaves sensible and confirmed moves alone, and stops when it takes too long', async () => {
     const score = scoring({});
     const judging = { whiteShare, search: vi.fn(), score };

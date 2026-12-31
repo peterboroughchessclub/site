@@ -36,5 +36,24 @@
       "9",
       "10"
     ]
+  },
+  {
+    "date": "2026-12-31",
+    "change": "Faster search, shared among several workers",
+    "moves": 528,
+    "corrections": 22,
+    "corrections by sheet": {
+      "1": 0,
+      "2": 7,
+      "3": 0,
+      "4": 3,
+      "5": 0,
+      "6": 4,
+      "7": 8
+    },
+    "own sheets trained on": [
+      "9",
+      "10"
+    ]
   }
 ]

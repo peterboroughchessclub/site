@@ -36,6 +36,8 @@ export interface Judging<Game extends Reconstruction> {
   readonly search: (known: readonly string[]) => Promise<Game>;
   /** See `scoreBeginnings`. */
   readonly score: (beginnings: readonly (readonly string[])[]) => Promise<readonly Beginning[]>;
+  /** For how many moves to ask `score` before it is their turn, if there are several workers to answer. */
+  readonly ahead?: number;
   /** After each move, with the number of moves looked at and of all. */
   readonly onProgress?: (done: number, total: number) => void;
   /** Whether it has taken long enough. The moves not looked at stay as they are. */
@@ -44,7 +46,7 @@ export interface Judging<Game extends Reconstruction> {
 
 export async function lookAgain<Game extends Reconstruction>(
   found: Game,
-  { known, whiteShare, search, score, onProgress, isLate = () => false }: Judging<Game>,
+  { known, whiteShare, search, score, ahead = 0, onProgress, isLate = () => false }: Judging<Game>,
 ): Promise<Game> {
   let game = found;
   let fen = createGame().startFen;
@@ -71,6 +73,28 @@ export async function lookAgain<Game extends Reconstruction>(
     }
     return BLUNDER * lost;
   };
+  /** What `score` was asked already. A move that changes later is simply asked about again. */
+  const asked = new Map<string, ReturnType<typeof score>>();
+  const scoreOf = (ply: number, rivals: readonly string[]) => {
+    const start = sansOf(game, 0).slice(0, ply);
+    const sans = [game.moves[ply]?.san ?? '', ...rivals];
+    const question = `${start.join(' ')} ${sans.join('|')}`;
+    const answer = asked.get(question) ?? score(sans.map((san) => [...start, san]));
+    asked.set(question, answer);
+    // If it is never needed, nobody else hears of a failure.
+    answer.catch(() => undefined);
+    return answer;
+  };
+  const askAhead = (from: number) => {
+    let left = ahead;
+    for (let ply = Math.max(from, known); ply < game.moves.length && left > 0; ply++) {
+      const move = game.moves[ply] as ReconstructedMove;
+      const rivals = rivalsOf(move, MOST_RIVALS);
+      if ((isSure(move) && move.matchesInk) || rivals.length === 0) continue;
+      void scoreOf(ply, rivals);
+      left -= 1;
+    }
+  };
   const sansOf = ({ moves }: Reconstruction, from: number) => moves.slice(from).map(({ san }) => san);
 
   for (let ply = 0; ply < game.moves.length && !isLate(); ply++) {
@@ -83,8 +107,9 @@ export async function lookAgain<Game extends Reconstruction>(
     const rivals = rivalsOf(move, isBlunder ? MOST_RIVALS_OF_BLUNDER : MOST_RIVALS);
     if (ply >= known && isOdd && rivals.length > 0) {
       const start = game.moves.slice(0, ply).map(({ san }) => san);
-      const sans = [move.san, ...rivals];
-      const tried = await score(sans.map((san) => [...start, san]));
+      const answer = scoreOf(ply, rivals);
+      askAhead(ply + 1);
+      const tried = await answer;
       const valueOf = async ({ score: fit, moves }: Beginning) => fit - (await costOf(moves.slice(ply)));
       const own = tried[0] ? await valueOf(tried[0]) : 0;
       const values: { san: string; value: number }[] = [];

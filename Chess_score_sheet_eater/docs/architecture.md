@@ -314,21 +314,37 @@ multiplied, but each writer may have slipped, whatever the other did. The two ma
 Players can be out of step, because one forgot a move. So each sheet is first read quickly by itself, and
 `pair-cells.ts` lines the two results up like two versions of a text.
 
-**Threads.** The model runs in `read.worker.ts` and the search in `reconstruct.worker.ts`. The search
+**Workers.** The model runs in `read.worker.ts` and the search in `reconstruct.worker.ts`. The first search
 worker stays for all questions about one reading (`open-search.ts`), because the second look asks many. A busy worker cannot
 hear "stop", but it can be ended from outside.
 
-**Where the time goes.** On a desktop computer, a sheet of 72 moves takes about 14 seconds: 2 to find the grid, 2 to read the
-handwriting, 4 to find the game and 7 for the second look. OpenCV, the model and Stockfish are WebAssembly already, and Stockfish is
-less than a fifth of the second look. The rest is the search, in TypeScript. It took 24 seconds before these changes, with the same results:
+WebAssembly threads need headers that GitHub Pages cannot send, so ordinary workers share the work instead. Up to three read a part
+of the cells each. Once a game is found, up to three helpers join the first search worker for the short questions: where a row may be
+missing, and what else a doubtful move could be, which is asked a few moves ahead. `cores.ts` limits them to half of the
+processor's cores, and to one worker on a device with little memory. The answers do not depend on how the work is shared. Two sheets of
+one game have no helpers, because only the first worker knows which cells it paired.
 
-- Choosing the notation only compares two scores, and no longer looks into every doubt (`quickScore`).
-- A search has a million candidates and keeps some 9,000. They are sorted only as far as needed (`likeliestFirst`).
-- The board after a move is made only when the move is followed (`FoundMove.next`).
-- Doubts are looked into from the first move on, since going back makes the later ones irrelevant.
+**Where the time goes.** On a quiet desktop computer with 6 threads, a sheet of 97 moves takes about 8 seconds: 1.7 to find the grid, 1.3 to
+read the handwriting, 1.6 to find the game and 3.7 for the second look. Before the changes below it took 11. When the computer is busy,
+both take up to twice as long (14 and 21). The hardest test sheet went from 36 to 25.
 
-*Not done:* the search in WebAssembly would mean a second language to maintain, for a gain nobody has measured. More threads for
-the model need headers that GitHub Pages cannot send, and reading is a small part anyway.
+- Positions are compared by one number instead of a text (`positionKey`), which is worked out from the one before.
+- Whether a move is safe or gives check mostly follows from where the kings, pins and lines are, without trying it out.
+- A move holds only numbers, and works out its names when asked (`FoundMove`).
+- The second look does no search twice.
+- Beginnings that differ only in their last move share the work before it (`sharedBeginning`).
+- Stockfish loads during the search, and looks at the found game while the search looks for missing rows.
+- Fewer positions are remembered: 12,000 instead of 60,000 is as fast, and takes some 100 MB instead of over 500.
+
+Earlier changes: the notation is chosen by a quick score (`quickScore`), candidates are sorted only as far as needed
+(`likeliestFirst`), and a board is made only when its move is followed (`FoundMove.next`).
+
+*Tried and dropped:* ending a search early when its game falls far behind the best one. It saved next to nothing, and sometimes lost the
+right game: one of the test sheets then needed another correction.
+
+*Not done:* the search in WebAssembly. OpenCV, the model and Stockfish are WebAssembly already. The search is TypeScript, and
+would have to move as a whole, with the chess rules and the notation: some 1,700 lines in a second language, with its own tools. Moving
+only the rules gains little, because most of the time goes to comparing and sorting games.
 
 ## Two ways to use a camera
 

@@ -20,7 +20,7 @@ export interface Position {
   /** The square a pawn just passed over, or -1. */
   readonly enPassant: number;
   /** Filled in by `positionKey`, which is asked for the same positions again and again. */
-  key?: string;
+  key?: number;
 }
 
 export interface LegalMove {
@@ -38,8 +38,12 @@ export interface LegalMove {
   readonly mate: boolean;
   /** The castling rights that remain after it. */
   readonly castling: string;
+  /** One number for all of the above. */
+  readonly code: number;
   /** Worked out when first asked for. Most moves are never followed, and a board each is what costs most. */
   readonly next: Position;
+  /** Of `next`, without making it. See `positionKey`. */
+  readonly nextKey: number;
 }
 
 const LETTERS = 'PNBRQK';
@@ -75,65 +79,134 @@ export function parseFen(fen: string): Position {
   };
 }
 
-/** Equal for two positions exactly when the same moves can follow. */
-export function positionKey(position: Position): string {
+/**
+ * The same number for two positions if the same moves can follow, and otherwise another one. Two different positions
+ * could in theory get the same number, but among the 100,000 of a long search that happens once in a million times.
+ *
+ * As chess engines do it ("Zobrist hashing"): each piece on each square has a random number of its own, and the key is all
+ * of them combined with "exclusive or". A move changes a few, so the key after it needs no new board.
+ */
+export function positionKey(position: Position): number {
   if (position.key !== undefined) return position.key;
   const { board, turn, castling, enPassant } = position;
-  // Two squares to a character keeps it short, since keys are compared often.
-  for (let i = 0; i < 32; i++) {
-    codes[i] = ((board[2 * i] ?? 0) + 6) * 13 + (board[2 * i + 1] ?? 0) + 6 + 32;
-  }
-  position.key = `${String.fromCharCode.apply(null, codes)}${turn}${castling}${enPassant}`;
+  let [low, high] = [0, 0];
+  const mix = (index: number) => {
+    low ^= RANDOM_LOW[index] as number;
+    high ^= RANDOM_HIGH[index] as number;
+  };
+  for (let square = 0; square < 64; square++) if (board[square]) mix(placeOf(board[square] as number, square));
+  if (turn === 'black') mix(BLACK_TO_MOVE);
+  for (const right of castling) mix(RIGHTS_AT + RIGHTS.indexOf(right));
+  if (enPassant >= 0) mix(PASSED_AT + enPassant);
+  position.key = high * HIGH + low;
   return position.key;
 }
-const codes = new Array<number>(32).fill(0);
 
-export function legalMoves(position: Position): LegalMove[] {
-  const drafts = draftMoves(position);
-  return drafts.map((draft) => new FoundMove(position, draft, drafts));
+/** Of 30 and 23 bits, which together fit exactly in one number. */
+const [HIGH, HIGH_BITS] = [2 ** 30, 2 ** 23];
+/** Where the numbers for other things than pieces begin. */
+const BLACK_TO_MOVE = 13 * 64;
+const RIGHTS_AT = BLACK_TO_MOVE + 1;
+const RIGHTS = 'KQkq';
+const PASSED_AT = RIGHTS_AT + RIGHTS.length;
+const placeOf = (piece: number, square: number) => (piece + 6) * 64 + square;
+/** Not `Math.random`, so that every run is the same. */
+const random = randomNumbers(20_261_231);
+const RANDOM_LOW = Int32Array.from({ length: PASSED_AT + 64 }, () => random() * HIGH);
+const RANDOM_HIGH = Int32Array.from({ length: PASSED_AT + 64 }, () => random() * HIGH_BITS);
+
+/** "Mulberry32", a well-known small generator of numbers from 0 to 1. */
+function randomNumbers(seed: number): () => number {
+  let state = seed;
+  return () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
+    mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed;
+    return ((mixed ^ (mixed >>> 14)) >>> 0) / 2 ** 32;
+  };
 }
 
+/** The key of the position after a move, from the key before it. */
+function keyAfter(position: Position, draft: Draft, castling: string): number {
+  const { start: from, end: to, kind: piece, taken, becomes } = draft;
+  const sign = position.turn === 'white' ? 1 : -1;
+  const before = positionKey(position);
+  let high = Math.floor(before / HIGH);
+  let low = before - high * HIGH;
+  const mix = (index: number) => {
+    low ^= RANDOM_LOW[index] as number;
+    high ^= RANDOM_HIGH[index] as number;
+  };
+  mix(BLACK_TO_MOVE);
+  mix(placeOf(piece * sign, from));
+  mix(placeOf((becomes || piece) * sign, to));
+  if (draft.enPassant) mix(placeOf(-PAWN * sign, to - 8 * sign));
+  else if (taken) mix(placeOf(-taken * sign, to));
+  if (draft.castles) {
+    const [rookFrom, rookTo] = rookSquares(draft.castles, to);
+    mix(placeOf(ROOK * sign, rookFrom));
+    mix(placeOf(ROOK * sign, rookTo));
+  }
+  if (castling !== position.castling) {
+    for (const right of position.castling) if (!castling.includes(right)) mix(RIGHTS_AT + RIGHTS.indexOf(right));
+  }
+  if (position.enPassant >= 0) mix(PASSED_AT + position.enPassant);
+  const passed = passedSquare(position.board, draft, sign);
+  if (passed >= 0) mix(PASSED_AT + passed);
+  return high * HIGH + low;
+}
+
+/** A move in numbers: squares from 0 to 63, and pieces from 1 to 6, or 0 for none. */
 interface Draft {
-  readonly from: number;
-  readonly to: number;
-  readonly piece: number;
-  readonly captured: number;
-  readonly promotion: number;
+  readonly start: number;
+  readonly end: number;
+  readonly kind: number;
+  readonly taken: number;
+  /** What a pawn is promoted to. */
+  readonly becomes: number;
   readonly enPassant: boolean;
   readonly castles: 'short' | 'long' | null;
-  readonly check: boolean;
 }
 
-/** The legal moves, without the parts needed only to describe them. */
-function draftMoves(position: Position, stopAtFirst = false): Draft[] {
+/** @param stopAtFirst if it only matters whether there is one. Such a move does not know whether it gives check. */
+export function legalMoves(position: Position, stopAtFirst = false): LegalMove[] {
   const { board, turn, castling } = position;
   const sign = turn === 'white' ? 1 : -1;
-  const drafts: Draft[] = [];
+  const found: FoundMove[] = [];
   const king = board.indexOf(KING * sign);
   const enemyKing = board.indexOf(-KING * sign);
   const trial = board.slice();
+  // Few moves uncover a king or attack one, and only those have to be tried on the board.
+  const inCheck = isAttacked(board, king, -sign);
+  /** Own pieces between a king and a slider: the own king's shields, and those that give check when they step aside. */
+  const shields = betweenSliders(board, king, sign, -sign);
+  const curtains = stopAtFirst ? NO_SQUARES : betweenSliders(board, enemyKing, sign, sign);
+  const checkedFrom = stopAtFirst ? null : squaresToCheckFrom(board, enemyKing, sign);
 
-  const add = (
-    from: number,
-    to: number,
-    extra: Partial<Pick<Draft, 'promotion' | 'enPassant' | 'castles'>> = {},
-  ) => {
-    const { promotion = 0, enPassant = false, castles = null } = extra;
+  const add: AddMove = (from, to, promotion = 0, enPassant = false, castles = null) => {
     const own = board[from] ?? 0;
     const target = board[to] ?? 0;
     const piece = own * sign;
+    const mayUncover = inCheck || piece === KING || enPassant || shields.includes(from);
+    const mayCheck =
+      checkedFrom !== null &&
+      (promotion > 0 || castles !== null || enPassant || ((checkedFrom[to] as number) & (1 << piece)) > 0 || curtains.includes(from));
+    if (!mayUncover && !mayCheck) {
+      found.push(new FoundMove(position, found, from, to, piece, Math.abs(target), promotion, enPassant, castles, false));
+      return;
+    }
     // The one rule that cannot be checked beforehand: your own king must be safe. The move is
     // tried on a spare board, because a new one for each move would cost more than the check.
     trial[from] = 0;
     trial[to] = promotion ? promotion * sign : own;
     if (enPassant) trial[to - 8 * sign] = 0;
-    const [rookFrom, rookTo] = castles === 'short' ? [to + 1, to - 1] : [to - 2, to + 1];
+    const [rookFrom, rookTo] = rookSquares(castles ?? 'short', to);
     if (castles) {
       trial[rookFrom] = 0;
       trial[rookTo] = ROOK * sign;
     }
-    const isSafe = !isAttacked(trial, piece === KING ? to : king, -sign);
-    const check = isSafe && !stopAtFirst && isAttacked(trial, enemyKing, sign);
+    const isSafe = !mayUncover || !isAttacked(trial, piece === KING ? to : king, -sign);
+    const check = isSafe && mayCheck && isAttacked(trial, enemyKing, sign);
     if (castles) {
       trial[rookFrom] = ROOK * sign;
       trial[rookTo] = 0;
@@ -143,11 +216,11 @@ function draftMoves(position: Position, stopAtFirst = false): Draft[] {
     if (enPassant) trial[to - 8 * sign] = -PAWN * sign;
     if (!isSafe) return;
     const captured = enPassant ? PAWN : Math.abs(target);
-    drafts.push({ from, to, piece, captured, promotion, enPassant, castles, check });
+    found.push(new FoundMove(position, found, from, to, piece, captured, promotion, enPassant, castles, check));
   };
 
   for (let from = 0; from < 64; from++) {
-    if (stopAtFirst && drafts.length > 0) break;
+    if (stopAtFirst && found.length > 0) break;
     const piece = (board[from] ?? 0) * sign;
     if (piece <= 0) continue;
     if (piece === PAWN) {
@@ -170,28 +243,30 @@ function draftMoves(position: Position, stopAtFirst = false): Draft[] {
   const safe = (...squares: number[]) =>
     squares.every((square) => !isAttacked(board, square, -sign));
   if (castling.includes(rights[0] ?? '') && empty(home + 1, home + 2) && safe(home, home + 1)) {
-    add(home, home + 2, { castles: 'short' });
+    add(home, home + 2, 0, false, 'short');
   }
   if (
     castling.includes(rights[1] ?? '') &&
     empty(home - 1, home - 2, home - 3) &&
     safe(home, home - 1)
   ) {
-    add(home, home - 2, { castles: 'long' });
+    add(home, home - 2, 0, false, 'long');
   }
-  return drafts;
+  return found;
 }
+
+type AddMove = (from: number, to: number, promotion?: number, enPassant?: boolean, castles?: 'short' | 'long' | null) => void;
 
 function addPawnMoves(
   { board, enPassant }: Position,
   from: number,
   sign: number,
-  add: (from: number, to: number, extra?: { promotion?: number; enPassant?: boolean }) => void,
+  add: AddMove,
 ): void {
   const advance = (to: number) => {
     const rank = to >> 3;
     if (rank !== 0 && rank !== 7) return add(from, to);
-    for (const promotion of [QUEEN, ROOK, BISHOP, KNIGHT]) add(from, to, { promotion });
+    for (const promotion of [QUEEN, ROOK, BISHOP, KNIGHT]) add(from, to, promotion);
   };
   const one = shift(from, [0, sign]);
   if (board[one] === 0) {
@@ -203,34 +278,43 @@ function addPawnMoves(
     const to = shift(from, [file, sign]);
     if (to < 0) continue;
     if ((board[to] ?? 0) * sign < 0) advance(to);
-    else if (to === enPassant) add(from, to, { enPassant: true });
+    else if (to === enPassant) add(from, to, 0, true);
   }
 }
 
 function play(
   { board, turn, castling }: Position,
-  move: Pick<Draft, 'from' | 'to' | 'piece' | 'promotion' | 'enPassant' | 'castles'>,
+  move: Draft,
 ): Position {
-  const { from, to, piece, promotion } = move;
+  const { start: from, end: to, kind: piece, becomes } = move;
   const sign = turn === 'white' ? 1 : -1;
   const next = board.slice();
   next[from] = 0;
-  next[to] = (promotion || piece) * sign;
+  next[to] = (becomes || piece) * sign;
   if (move.enPassant) next[to - 8 * sign] = 0;
   if (move.castles) {
-    const [rookFrom, rookTo] = move.castles === 'short' ? [to + 1, to - 1] : [to - 2, to + 1];
+    const [rookFrom, rookTo] = rookSquares(move.castles, to);
     next[rookTo] = next[rookFrom] ?? 0;
     next[rookFrom] = 0;
   }
 
-  // Recorded only if an enemy pawn stands ready to use it, so that positions which
-  // differ in nothing that matters count as equal.
-  let enPassant = -1;
-  if (piece === PAWN && Math.abs(to - from) === 16) {
-    const beside = [shift(to, [-1, 0]), shift(to, [1, 0])];
-    if (beside.some((square) => next[square] === -PAWN * sign)) enPassant = (from + to) / 2;
-  }
+  const enPassant = passedSquare(board, move, sign);
   return { board: next, turn: turn === 'white' ? 'black' : 'white', castling: rightsAfter(castling, from, to), enPassant };
+}
+
+/** Where the rook starts and ends when its king castles to this square. */
+const rookSquares = (castles: 'short' | 'long', to: number): readonly [number, number] =>
+  castles === 'short' ? [to + 1, to - 1] : [to - 2, to + 1];
+
+/**
+ * The square that a pawn passes over in this move, or -1. Only if an enemy pawn stands ready to use it, so that positions
+ * which differ in nothing that matters count as equal.
+ */
+function passedSquare(board: Int8Array, { start: from, end: to, kind: piece }: Draft, sign: number): number {
+  if (piece !== PAWN || Math.abs(to - from) !== 16) return -1;
+  const enemy = -PAWN * sign;
+  const isReady = ((to & 7) > 0 && board[to - 1] === enemy) || ((to & 7) < 7 && board[to + 1] === enemy);
+  return isReady ? (from + to) / 2 : -1;
 }
 
 /** Moving from or capturing on a corner, or moving the king, ends those rights. */
@@ -254,63 +338,112 @@ const RIGHTS_LOST: readonly (readonly [square: number, letters: string])[] = [
   [63, 'k'],
 ];
 
-class FoundMove implements LegalMove {
-  readonly san: string;
-  readonly from: string;
-  readonly to: string;
-  readonly side: Side;
-  readonly piece: PieceLetter;
-  readonly captured: PieceLetter | null;
-  readonly promotion: PieceLetter | null;
+/**
+ * A search makes hundreds of thousands of these and looks at few, so each holds only numbers, and works out the
+ * rest when asked.
+ */
+class FoundMove implements LegalMove, Draft {
+  readonly before: Position;
+  /** All moves from the same position. */
+  readonly all: readonly FoundMove[];
+  readonly start: number;
+  readonly end: number;
+  readonly kind: number;
+  readonly taken: number;
+  readonly becomes: number;
   readonly enPassant: boolean;
   readonly castles: 'short' | 'long' | null;
   readonly check: boolean;
-  readonly mate: boolean;
-  readonly castling: string;
-  private readonly before: Position;
-  private readonly draft: Draft;
   private after: Position | null = null;
+  private keyAfter = -1;
 
-  constructor(position: Position, draft: Draft, all: readonly Draft[]) {
-    const { piece, castles, check } = draft;
-    this.before = position;
-    this.draft = draft;
-    this.from = squareName(draft.from);
-    this.to = squareName(draft.to);
-    this.side = position.turn;
-    this.piece = letter(piece);
-    this.captured = draft.captured ? letter(draft.captured) : null;
-    this.promotion = draft.promotion ? letter(draft.promotion) : null;
-    this.enPassant = draft.enPassant;
+  constructor(
+    before: Position,
+    all: readonly FoundMove[],
+    start: number,
+    end: number,
+    kind: number,
+    taken: number,
+    becomes: number,
+    enPassant: boolean,
+    castles: 'short' | 'long' | null,
+    check: boolean,
+  ) {
+    this.before = before;
+    this.all = all;
+    this.start = start;
+    this.end = end;
+    this.kind = kind;
+    this.taken = taken;
+    this.becomes = becomes;
+    this.enPassant = enPassant;
     this.castles = castles;
     this.check = check;
-    this.castling = rightsAfter(position.castling, draft.from, draft.to);
-    this.mate = check && draftMoves(this.next, true).length === 0;
+  }
 
-    let san: string;
-    if (castles) san = castles === 'short' ? 'O-O' : 'O-O-O';
-    else if (piece === PAWN) {
-      san = `${this.captured ? `${this.from[0] ?? ''}x` : ''}${this.to}${this.promotion ? `=${this.promotion}` : ''}`;
-    } else {
-      san = `${this.piece}${originNeeded(draft, all)}${this.captured ? 'x' : ''}${this.to}`;
-    }
-    this.san = san + (this.mate ? '#' : check ? '+' : '');
+  get from(): string {
+    return squareName(this.start);
+  }
+  get to(): string {
+    return squareName(this.end);
+  }
+  get side(): Side {
+    return this.before.turn;
+  }
+  get piece(): PieceLetter {
+    return letter(this.kind);
+  }
+  get captured(): PieceLetter | null {
+    return this.taken ? letter(this.taken) : null;
+  }
+  get promotion(): PieceLetter | null {
+    return this.becomes ? letter(this.becomes) : null;
+  }
+  get castling(): string {
+    return rightsAfter(this.before.castling, this.start, this.end);
+  }
+  get mate(): boolean {
+    return this.check && legalMoves(this.next, true).length === 0;
+  }
+
+  get san(): string {
+    const { castles, captured, promotion, from, to } = this;
+    const sign = this.mate ? '#' : this.check ? '+' : '';
+    if (castles) return (castles === 'short' ? 'O-O' : 'O-O-O') + sign;
+    if (this.kind === PAWN) return `${captured ? `${from[0] ?? ''}x` : ''}${to}${promotion ? `=${promotion}` : ''}${sign}`;
+    return `${this.piece}${originNeeded(this)}${captured ? 'x' : ''}${to}${sign}`;
+  }
+
+  get code(): number {
+    let code = this.start * 64 + this.end;
+    code = ((code * 7 + this.kind) * 7 + this.taken) * 7 + this.becomes;
+    code = code * 3 + (this.check ? (this.mate ? 2 : 1) : 0);
+    code = code * 3 + (this.castles === 'long' ? 2 : this.castles ? 1 : 0);
+    return code * 4 + (this.enPassant ? 2 : 0) + (this.before.turn === 'white' ? 1 : 0);
   }
 
   get next(): Position {
-    this.after ??= play(this.before, this.draft);
+    if (!this.after) {
+      this.after = play(this.before, this);
+      this.after.key = this.nextKey;
+    }
     return this.after;
+  }
+
+  get nextKey(): number {
+    if (this.keyAfter < 0) this.keyAfter = keyAfter(this.before, this, this.castling);
+    return this.keyAfter;
   }
 }
 
 /** The file, rank or both, when another piece of the same kind could go there too. */
-function originNeeded({ from, to, piece }: Draft, all: readonly Draft[]): string {
+function originNeeded({ start: from, end: to, kind: piece, all }: FoundMove): string {
   let [hasRival, sameFile, sameRank] = [false, false, false];
   for (const other of all) {
-    if (other.to !== to || other.piece !== piece || other.from === from) continue;
+    if (other.end !== to || other.kind !== piece || other.start === from) continue;
     hasRival = true;
-    if (other.from % 8 === from % 8) sameFile = true;
-    if (other.from >> 3 === from >> 3) sameRank = true;
+    if (other.start % 8 === from % 8) sameFile = true;
+    if (other.start >> 3 === from >> 3) sameRank = true;
   }
   if (!hasRival) return '';
   const [file = '', rank = ''] = squareName(from);
@@ -335,6 +468,50 @@ function isAttacked(board: Int8Array, square: number, bySign: number): boolean {
   const row = square - 8 * bySign;
   return (left && board[row - 1] === PAWN * bySign) || (right && board[row + 1] === PAWN * bySign);
 }
+
+const NO_SQUARES: readonly number[] = [];
+
+/** The pieces of `sign` that stand alone between a king and a slider of `bySign`. */
+function betweenSliders(board: Int8Array, king: number, sign: number, bySign: number): readonly number[] {
+  let found: number[] | null = null;
+  const lines = LINES_FROM[king] ?? [];
+  for (let index = 0; index < lines.length; index++) {
+    const slider = index < STRAIGHT.length ? ROOK : BISHOP;
+    let between = -1;
+    for (const square of lines[index] as readonly number[]) {
+      const piece = board[square] as number;
+      if (piece === 0) continue;
+      if (between < 0) {
+        if (piece * sign <= 0) break;
+        between = square;
+        continue;
+      }
+      if (piece === slider * bySign || piece === QUEEN * bySign) (found ??= []).push(between);
+      break;
+    }
+  }
+  return found ?? NO_SQUARES;
+}
+
+/** For each square the kinds of piece, one bit each, that attack a king from there. The same table is used every time. */
+function squaresToCheckFrom(board: Int8Array, king: number, sign: number): Uint8Array {
+  CHECKED_FROM.fill(0);
+  const lines = LINES_FROM[king] ?? [];
+  for (let index = 0; index < lines.length; index++) {
+    const kinds = (1 << QUEEN) | (1 << (index < STRAIGHT.length ? ROOK : BISHOP));
+    for (const square of lines[index] as readonly number[]) {
+      CHECKED_FROM[square] = kinds;
+      if (board[square] !== 0) break;
+    }
+  }
+  for (const [square] of JUMPS_FROM[king] ?? []) CHECKED_FROM[square as number] = 1 << KNIGHT;
+  for (const file of [-1, 1]) {
+    const square = shift(king, [file, -sign]);
+    if (square >= 0) CHECKED_FROM[square] = (CHECKED_FROM[square] as number) | (1 << PAWN);
+  }
+  return CHECKED_FROM;
+}
+const CHECKED_FROM = new Uint8Array(64);
 
 /** The squares that a piece can reach on an empty board, one list for each direction. */
 function waysOf(piece: number, from: number): readonly (readonly number[])[] {

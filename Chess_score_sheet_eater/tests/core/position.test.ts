@@ -62,6 +62,23 @@ describe('positionKey', () => {
     expect(positionKey(after('d4', 'd5', 'Nf3'))).toBe(positionKey(after('Nf3', 'd5', 'd4')));
   });
 
+  it('is worked out move by move, and equals the key of the board itself', () => {
+    const next = random(5);
+    for (let game = 0; game < 20; game++) {
+      let position = parseFen(game % 2 ? START : 'r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1');
+      for (let ply = 0; ply < 60; ply++) {
+        const moves = legalMoves(position);
+        for (const move of moves) {
+          const { board, turn, castling, enPassant } = move.next;
+          expect(move.nextKey).toBe(positionKey({ board, turn, castling, enPassant }));
+        }
+        const move = moves[Math.floor(next() * moves.length)];
+        if (!move) break;
+        position = move.next;
+      }
+    }
+  }, 20_000);
+
   it('differs when castling rights or the side to move differ', () => {
     const moved = after('Nf3', 'Nf6', 'Rg1', 'Rg8', 'Rh1', 'Rh8');
     expect(positionKey(moved)).not.toBe(positionKey(after('Nf3', 'Nf6')));

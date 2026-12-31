@@ -20,7 +20,7 @@ import {
   type ReconstructedMove,
   type Reconstruction,
 } from './reconstruct';
-import { shareAfter } from './share-after';
+import { askAhead, shareAfter } from './share-after';
 
 /** How many moves before the one that makes no sense the row may be missing: four rows. */
 const FURTHEST = 8;
@@ -63,11 +63,27 @@ export function isForgottenRow(moves: readonly ReconstructedMove[], ply: number)
 
 /** Weighs odd moves again, and finds forgotten rows. */
 export async function lookForRowsAgain<Game extends Reconstruction>(found: Game, seeking: Seeking<Game>): Promise<Game> {
+  askAhead(found.moves, seeking.whiteShare);
+  seeking = { ...seeking, rows: remembering(seeking.rows) };
   // Rows first: a second look may explain away the only move that shows that one is missing.
   const whole = await findForgottenRows(found, seeking, 1);
   if (whole.moves.some((_, ply) => isForgottenRow(whole.moves, ply))) return withSaid(whole, seeking);
   const seen = await lookAgain(found, seeking);
   return withSaid(await findForgottenRows(seen, seeking, MOST_CLASHES), seeking);
+}
+
+/** The second look for rows mostly asks about the same places as the first. */
+function remembering(rows: Seeking<Reconstruction>['rows']): Seeking<Reconstruction>['rows'] {
+  const known = new Map<string, ReturnType<typeof rows>>();
+  return (game, ply, trouble) => {
+    // What comes after the trouble does not matter, except where the next move on a sheet is.
+    const next = game.moves.findIndex((move, at) => at >= trouble && move.cells.some((cell) => cell !== null));
+    const moves = game.moves.slice(0, Math.max(trouble, next) + 1);
+    const question = `${ply} ${trouble} ${moves.map(({ san, cells }) => `${san} ${cells.join()}`).join(' ')}`;
+    const answer = known.get(question) ?? rows(game, ply, trouble);
+    known.set(question, answer);
+    return answer;
+  };
 }
 
 async function findForgottenRows<Game extends Reconstruction>(
@@ -116,8 +132,11 @@ async function findRow<Game extends Reconstruction>(
   { whiteShare, search, rows, isLate = () => false }: Seeking<Game>,
 ): Promise<{ game: Game; ply: number } | null> {
   const tried: { ply: number; moves: readonly [string, string]; value: number }[] = [];
-  for (let ply = trouble; ply >= Math.max(known, trouble - FURTHEST) && !isLate(); ply--) {
-    const { without, rows: found } = await rows(game, ply, trouble);
+  const last = Math.max(known, trouble - FURTHEST);
+  const plies = Array.from({ length: Math.max(0, trouble - last + 1) }, (_, back) => trouble - back);
+  // All at once, because several workers may share them.
+  const places = await Promise.all(plies.map(async (ply) => ({ ply, ...(await rows(game, ply, trouble)) })));
+  for (const { ply, without, rows: found } of places) {
     for (const { moves, score } of found) {
       // Places differ in how many cells come after them, so only what is gained can be compared.
       const value = score - without;

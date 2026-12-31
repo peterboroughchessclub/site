@@ -225,6 +225,13 @@ describe('GameSearch', () => {
     search.reconstruct({ known: ['d4', 'd6'] });
     expect(search.reconstruct()).toEqual(reconstruct(START, cells));
   });
+
+  it('scores beginnings together exactly as one by one', () => {
+    const search = new GameSearch(START, [sheet('d4 d5 Nd2 Nf6 Nb3 e6 Nf3 Be7')]);
+    const start = ['d4', 'd5', 'Nd2', 'Nf6'];
+    const beginnings = ['Nb3', 'Nb1', 'Ngf3', 'c4'].map((san) => [...start, san]);
+    expect(search.scoreBeginnings(beginnings)).toEqual(beginnings.flatMap((own) => search.scoreBeginnings([own])));
+  });
 });
 
 describe('reconstruct on famous games with simulated errors', () => {
