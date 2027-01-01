@@ -1,0 +1,17 @@
+{
+  // See README.md in this folder.
+  "name": "club",
+  "main": "worker.ts",
+  "compatibility_date": "2026-12-01",
+  // The id is filled in when the database is created.
+  "d1_databases": [{ "binding": "DB", "database_name": "club", "database_id": "local", "migrations_dir": "migrations" }],
+  // From one address, in 60 seconds.
+  "ratelimits": [
+    { "name": "SIGN_INS", "namespace_id": "1002", "simple": { "limit": 10, "period": 60 } },
+    { "name": "VOTES", "namespace_id": "1003", "simple": { "limit": 30, "period": 60 } }
+  ],
+  // Every quarter of an hour, a little from the ECF. See ecf-update.ts.
+  "triggers": { "crons": ["*/15 * * * *"] },
+  // The address of the website, without a slash at the end.
+  "vars": { "SITE_ORIGIN": "https://peterboroughchessclub.org" }
+}

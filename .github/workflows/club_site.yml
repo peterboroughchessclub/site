@@ -1,0 +1,25 @@
+name: Club_site tests
+on:
+  push:
+    paths: ["Club_site/**", ".github/workflows/club_site.yml"]
+  pull_request:
+    paths: ["Club_site/**", ".github/workflows/club_site.yml"]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Club_site
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: Club_site/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
