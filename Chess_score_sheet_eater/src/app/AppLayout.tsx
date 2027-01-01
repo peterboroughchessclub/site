@@ -32,6 +32,8 @@ export function AppLayout() {
             </NavLink>
           ))}
         </nav>
+        {/* The website around this app, so not one of its own screens. */}
+        <a href="/" className={styles.club}>Chess club website</a>
       </header>
       <main className={styles.main}>
         <NewVersion />

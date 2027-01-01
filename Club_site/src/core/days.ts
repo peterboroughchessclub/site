@@ -26,3 +26,23 @@ export function readDay(text: string): string | null {
   const found = `${year}-${String(number).padStart(2, '0')}-${day.padStart(2, '0')}`;
   return isDay(found) ? found : null;
 }
+
+/** `1 Jul 2026`, `1 July 2026` or `Jul 2026`. */
+export function showDay(day: string, style: 'short' | 'long' | 'month' = 'short'): string {
+  const [year = '', month = '', date = ''] = day.split('-');
+  const name = MONTHS[Number(month) - 1] ?? '';
+  if (style === 'month') return `${name} ${year}`;
+  return `${String(Number(date))} ${style === 'long' ? (LONG[Number(month) - 1] ?? '') : name} ${year}`;
+}
+
+const LONG = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+];
+
+/** From the first of the month three months ago. */
+export function lastMonths(today: string): { from: string; to: string } {
+  const date = new Date(`${today.slice(0, 7)}-01T00:00Z`);
+  date.setUTCMonth(date.getUTCMonth() - 3);
+  return { from: date.toISOString().slice(0, 10), to: today };
+}

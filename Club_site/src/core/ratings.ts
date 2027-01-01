@@ -1,5 +1,5 @@
 import { addDays } from './days';
-import type { Competition, League, Player, RatingKind, Ratings } from './types';
+import type { Competition, League, Match, Player, RatingKind, Ratings } from './types';
 
 const ACTIVE_DAYS = 365;
 const EXPIRES_SOON_DAYS = 60;
@@ -46,19 +46,26 @@ export function ratingChanges(players: Player[], ratings: Ratings, start: string
     .sort((a, b) => b.rating - a.rating || byName(a.player, b.player));
 }
 
-/** The day of each player's last league game. */
-export function lastLeagueGames({ competitions, matches }: League): Map<number, string> {
+/** Each player's last league game. */
+export function lastLeagueGames({ competitions, matches }: League): Map<number, Match> {
   const leagues = new Set(competitions.filter(({ kind }) => kind === 'LEAGUE').map(({ id }) => id));
-  const last = new Map<number, string>();
-  for (const { competition, white, black, result, playedOn } of matches) {
+  const last = new Map<number, Match>();
+  for (const match of matches) {
+    const { competition, white, black, result, playedOn } = match;
     if (!playedOn || result === 'UNPLAYED' || !leagues.has(competition)) continue;
-    for (const player of [white, black]) if (playedOn > (last.get(player) ?? '')) last.set(player, playedOn);
+    for (const player of [white, black]) if (playedOn > (last.get(player)?.playedOn ?? '')) last.set(player, match);
   }
   return last;
 }
 
-export function isPlaying(player: Player, lastGame: string | undefined, today: string): boolean {
-  return player.isActive === 1 && lastGame !== undefined && lastGame >= addDays(today, -ACTIVE_DAYS);
+export function isPlaying(player: Player, lastGame: Match | undefined, today: string): boolean {
+  return player.isActive === 1 && (lastGame?.playedOn ?? '') >= addDays(today, -ACTIVE_DAYS);
+}
+
+/** "Div 1" and so on, from the name. */
+export function division(competition: Competition | undefined): string | null {
+  const number = /\bDiv(?:ision)?\s*(\d+)\b/i.exec(competition?.name ?? '')?.[1];
+  return number ? `Div ${number}` : null;
 }
 
 /** Not known is not the same as expired. */

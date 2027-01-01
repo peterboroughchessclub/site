@@ -84,3 +84,28 @@ export interface League {
 export type MonthlyRating = [month: string, rating: number, category: string];
 /** By player id. The months are in order. */
 export type Ratings = Record<number, Partial<Record<RatingKind, MonthlyRating[]>>>;
+
+export interface NewsItem {
+  id: number;
+  title: string;
+  slug: string;
+  publishedOn: string;
+  summary: string;
+}
+
+export interface NewsPost extends NewsItem {
+  /** Markdown. */
+  body: string;
+  isPublished: Flag;
+}
+
+/** A poll as voters see it. */
+export interface PollView {
+  title: string;
+  isOpen: Flag;
+  options: string[];
+  /** `choice` counts from 0 in `options`. */
+  votes: { id: number; name: string; choice: number }[];
+  /** The votes that came from this phone, its owner's first. */
+  mine: number[];
+}

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { isDay, today } from '../src/core/days';
+import { isDay, lastMonths, showDay, today } from '../src/core/days';
 import { bestPairs, proposeRound, USUAL_WEIGHTS } from '../src/core/pairing';
-import { isPlaying, lastLeagueGames, membership, performance, ratingChanges, ratingOn, roundHalfEven } from '../src/core/ratings';
+import { division, isPlaying, lastLeagueGames, membership, performance, ratingChanges, ratingOn, roundHalfEven } from '../src/core/ratings';
 import { crossTable, standings } from '../src/core/standings';
 import type { Competition, League, Match, Player, Ratings, Result, SpecialKind } from '../src/core/types';
 
@@ -116,6 +116,10 @@ describe('ratings and memberships', () => {
     expect(lastLeagueGames(list).size).toBe(0);
   });
 
+  it('knows the division from the name', () => {
+    expect(['26/27 Div 2 Winter', 'Division 1', 'Silver Queen'].map((name) => division(competition(1, { name })))).toEqual(['Div 2', 'Div 1', null]);
+  });
+
   it('warns before a membership ends, and does not call unknown expired', () => {
     const state = (memberExpires: string | null) => membership({ ...player(1), memberExpires }, '2027-01-01');
     expect([null, '2026-12-31', '2027-01-01', '2027-03-02', '2027-03-03'].map(state)).toEqual(['unknown', 'lapsed', 'expiring', 'expiring', 'current']);
@@ -126,4 +130,6 @@ it('knows real days, and the day at the club', () => {
   expect(['2028-02-29', '2027-02-29', '2027-1-1', 7].map(isDay)).toEqual([true, false, false, false]);
   expect(today(new Date('2026-06-30T23:30:00Z'))).toBe('2026-07-01');
   expect([0.5, 1.5, 2.4, -0.5].map(roundHalfEven).map(Math.abs)).toEqual([0, 2, 2, 0]);
+  expect([showDay('2026-07-01'), showDay('2026-07-01', 'long'), showDay('2026-07-01', 'month')]).toEqual(['1 Jul 2026', '1 July 2026', 'Jul 2026']);
+  expect(lastMonths('2027-01-31')).toEqual({ from: '2026-10-01', to: '2027-01-31' });
 });
