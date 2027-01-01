@@ -29,4 +29,5 @@ it('gives the scanner what is known about the game', () => {
   expect(scanAddress(match(1, { result: '0.5-0.5' }), competition(1, 1), white, black)).toBe(
     '/Chess_score_sheet_eater/scan/#white=Florian+B.&black=%C3%96zer+%C3%96.&event=Div+1+%26+2&date=2027-01-14&round=3&result=1%2F2-1%2F2',
   );
+  expect(scanAddress(match(1, {}), competition(1, 1), white, black, 'ready')).toMatch(/&photo=ready$/);
 });

@@ -207,7 +207,7 @@ describe('the league', () => {
     await user.click(screen.getByRole('button', { name: 'Save as fixtures' }));
     await heading('Div 1');
     expect(screen.getByRole('heading', { name: 'Fixtures' })).toBeTruthy();
-    expect(screen.getAllByRole('link', { name: /^Scan the score sheet of / })).toHaveLength(1);
+    expect(screen.getAllByRole('link', { name: /^Photograph the score sheet of / })).toHaveLength(1);
     expect(row('SELECT round, board, result FROM matches WHERE round = 2')).toEqual([{ round: 2, board: 1, result: 'UNPLAYED' }]);
   });
 

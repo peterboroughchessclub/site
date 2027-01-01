@@ -8,6 +8,8 @@ import { isDate, isResult, LONGEST_EVENT } from './game-details';
 export interface GivenGame {
   tags: Record<string, string>;
   result: GameResult;
+  /** `ready`: it was taken already and waits on this device. `camera`: to be taken now. */
+  photo: 'ready' | 'camera' | null;
 }
 
 const LONGEST_NAME = 100;
@@ -19,6 +21,7 @@ export function givenGame(hash: string): GivenGame | null {
   const [white, black] = [read('white', LONGEST_NAME), read('black', LONGEST_NAME)];
   if (!white || !black) return null;
   const [event, date, round, result] = [read('event', LONGEST_EVENT), read('date', 10), read('round', 3), read('result', 7)];
+  const photo = given.get('photo');
   return {
     tags: {
       White: white,
@@ -28,5 +31,6 @@ export function givenGame(hash: string): GivenGame | null {
       ...(/^\d+$/.test(round) && { Round: round }),
     },
     result: isResult(result) ? result : '*',
+    photo: photo === 'ready' || photo === 'camera' ? photo : null,
   };
 }

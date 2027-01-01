@@ -1,10 +1,12 @@
-import { useEffect, useReducer, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useReducer, useRef, useState, type ReactNode } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router';
+import { clearPhoto, findPhoto } from '../../app/given-photo';
 import { newId, useLibrary } from '../../app/library-context';
 import { useSession, useSessionDispatch } from '../../app/session-context';
 import { Button } from '../../components/Button';
 import { Notice } from '../../components/Notice';
-import { applyMove, createGame, fenAtPly, gameFromMoves, playersOf, type PlayedMove } from '../../core/chess/game';
+import { applyMove, createGame, detailsOf, fenAtPly, gameFromMoves, playersOf, type PlayedMove } from '../../core/chess/game';
+import { listDetails } from '../../core/chess/game-details';
 import { givenGame } from '../../core/chess/given-game';
 import { doubtfulMoves } from '../../core/reconstruction/doubts';
 import type { FoundGame } from '../../services/reconstruction/messages';
@@ -44,14 +46,30 @@ export function ScanWorkspace() {
   /** A photo that was just chosen. It is saved once it turns out to be a picture. */
   const [fresh, setFresh] = useState<{ id: string; photo: Blob; round: number } | null>(null);
 
+  /** The game for which the camera is to open by itself. */
+  const [filmFor, setFilmFor] = useState<string | null>(null);
+  const noteFilming = useCallback(() => setFilmFor(null), []);
   const { hash } = useLocation();
   const navigate = useNavigate();
   useEffect(() => {
     const given = givenGame(hash);
     if (!given) return;
-    dispatch({ type: 'gameOpened', id: newId(), keep: false, game: { ...createGame(given.tags), result: given.result } });
-    // Without the names in the address, so that going back does not start the game again.
-    void navigate('/scan', { replace: true });
+    let left = false;
+    const start = (photo: Blob | null) => {
+      if (left) return;
+      const gameId = newId();
+      dispatch({ type: 'gameOpened', id: gameId, keep: photo !== null, game: { ...createGame(given.tags), result: given.result } });
+      if (photo) setFresh({ id: gameId, photo, round: 1 });
+      if (given.photo === 'camera') setFilmFor(gameId);
+      // Without the names in the address, so that going back does not start the game again.
+      void navigate('/scan', { replace: true });
+      if (photo) clearPhoto().catch(() => undefined);
+    };
+    if (given.photo === 'ready') findPhoto().then(start, () => start(null));
+    else start(null);
+    return () => {
+      left = true;
+    };
   }, [hash, dispatch, navigate]);
 
   useEffect(() => {
@@ -95,11 +113,11 @@ export function ScanWorkspace() {
     return (
       <div className={styles.page}>
         <Intro>
-          <PhotoButtons label="Score sheet photo" variant="primary" disabled={false} onPhoto={begin} />
+          <PhotoButtons key={id} label="Score sheet photo" variant="primary" disabled={false} startsFilming={filmFor === id} onFilming={noteFilming} onPhoto={begin} />
         </Intro>
         {isGiven && (
           <Notice>
-            <span><strong>{playersOf(game)}</strong><br />Take a photo of this game’s score sheet. The names are filled in already.</span>
+            <span><strong>{playersOf(game)}</strong><br />{listDetails(detailsOf(game))}</span>
             <Button onClick={openEmpty}>Scan another game</Button>
           </Notice>
         )}
@@ -351,15 +369,20 @@ function Scan({ gameId, saved, first, onPhoto, onSave, onNew, onDiscard }: ScanP
   const { delivered } = decisions;
   const isSent = sentSheets().some((own) => own.gameId === gameId);
   const steps = (
-    <ScanSteps
-      begun={sheets.length > 0 || saved !== null}
-      photo={{ note: delivered ? 'Read' : error ? 'Not opened' : busy || progress ? 'Reading' : 'Look at the grid', done: delivered }}
-      check={{
-        note: !delivered ? 'After reading' : doubts.length > 0 ? `${doubts.length} left` : 'All checked',
-        done: delivered && doubts.length === 0 && !progress,
-      }}
-      send={{ note: isSent ? 'Shared, thank you' : canSend ? 'Shares the sheet' : 'As a file', done: isSent }}
-    />
+    <>
+      <ScanSteps
+        begun={sheets.length > 0 || saved !== null}
+        photo={{ note: delivered ? 'Read' : error ? 'Not opened' : busy || progress ? 'Reading' : 'Look at the grid', done: delivered }}
+        check={{
+          note: !delivered ? 'After reading' : doubts.length > 0 ? `${doubts.length} left` : 'All checked',
+          done: delivered && doubts.length === 0 && !progress,
+        }}
+        send={{ note: isSent ? 'Shared, thank you' : canSend ? 'Shares the sheet' : 'As a file', done: isSent }}
+      />
+      {(game.tags['White'] ?? game.tags['Black']) !== undefined && (
+        <p className={styles.hint}>{[playersOf(game), listDetails(detailsOf(game))].filter(Boolean).join(', ')}</p>
+      )}
+    </>
   );
   /** The photos could not be opened, or not yet. */
   const waiting = error ? (

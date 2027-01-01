@@ -28,7 +28,7 @@ http://localhost:5173, with the service running as `server/README.md` says.
 - **Important news is an ordinary news post with a last day** (`importantUntil`). Until then its title and summary stand
   out on the front page; after that it goes away by itself, because nobody remembers to remove a Christmas notice.
 - **Fixtures are matches without a result** (`core/fixtures.ts`). Saving a paired round again replaces them. The ECF's
-  result goes to the fixture with the same round and players. Each has a link that opens the reader with the names after
+  result goes to the fixture with the same round and players. Each has a camera button that opens the reader with the names after
   the `#` of the address, so they are never sent to a server.
 - **The reader stays an app of its own** at `/Chess_score_sheet_eater/`. It works offline and has large files that
   visitors of the league tables should not wait for.

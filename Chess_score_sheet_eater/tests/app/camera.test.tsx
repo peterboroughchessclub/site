@@ -119,6 +119,18 @@ describe('taking a photo', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
+  it('opens by itself when a fixture asks for it, but not on a phone', async () => {
+    const onFilming = vi.fn();
+    const buttons = <PhotoButtons label="Photo" disabled={false} startsFilming onFilming={onFilming} onPhoto={vi.fn()} />;
+    const { unmount } = render(buttons);
+    expect(await screen.findByRole('dialog', { name: 'Take a photo' })).toBeInTheDocument();
+    expect(onFilming).toHaveBeenCalled();
+    unmount();
+    setPointer('coarse');
+    render(buttons);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
   it('leaves it to the camera app on a phone', async () => {
     setPointer('coarse');
     const click = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => undefined);

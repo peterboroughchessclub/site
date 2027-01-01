@@ -180,6 +180,21 @@ describe('scan screen', () => {
     expect(screen.queryByText('Florian B. v Dave W.')).toBeNull();
   });
 
+  it('reads the photo that was taken in the list of fixtures', async () => {
+    findGame.mockResolvedValue(FOUND);
+    const left = new Map<string, Response>([['/fixture-photo', new Response('pixels')]]);
+    vi.stubGlobal('caches', {
+      open: () => Promise.resolve({ match: (key: string) => Promise.resolve(left.get(key)) }),
+      delete: () => { left.clear(); return Promise.resolve(true); },
+    });
+    const store = memoryStore();
+    render(<MemoryRouter initialEntries={['/scan#white=Florian+B.&black=Dave+W.&event=Div+1&date=2027-01-14&photo=ready']}><App store={store} /></MemoryRouter>);
+    expect(await screen.findByRole('button', { name: 'Nf3 is right' })).toBeInTheDocument();
+    expect(FakeWorker.requests).toHaveLength(1);
+    expect(left.size).toBe(0);
+    expect((await store.games())[0]?.game.tags).toMatchObject({ White: 'Florian B.', Black: 'Dave W.', Event: 'Div 1', Date: '2027.01.14' });
+  });
+
   it('keeps the names that came with a fixture', async () => {
     findGame.mockResolvedValue(FOUND);
     const store = memoryStore();

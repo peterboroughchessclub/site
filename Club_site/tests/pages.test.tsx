@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -148,8 +148,8 @@ describe('the league pages', () => {
     ]);
     // What is still to be played stands apart, with a way to scan it.
     expect(screen.getByText('Round 3, no date yet')).toBeTruthy();
-    const scan = screen.getByRole('link', { name: 'Scan the score sheet of Ben Baker v Cat Cooper' });
-    expect(scan.getAttribute('href')).toMatch(/^\/Chess_score_sheet_eater\/scan\/#white=Ben\+Baker&black=Cat\+Cooper&/);
+    const scan = screen.getByRole('link', { name: 'Photograph the score sheet of Ben Baker v Cat Cooper' });
+    expect(scan.getAttribute('href')).toMatch(/^\/Chess_score_sheet_eater\/scan\/#white=Ben\+Baker&black=Cat\+Cooper&.*&photo=camera$/);
   });
 
   it('filter and sort the players, with the choice in the address', async () => {
@@ -252,5 +252,24 @@ describe('voting', () => {
     cleanup();
     await open('/vote/');
     expect(main().textContent).toContain('not complete');
+  });
+});
+
+describe('a photo of a fixture', () => {
+  it('goes to the scanner with one tap on a phone', async () => {
+    const kept: string[] = [];
+    const assign = vi.fn();
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    vi.stubGlobal('caches', { open: () => Promise.resolve({ put: (key: string) => { kept.push(key); return Promise.resolve(); } }) });
+    vi.stubGlobal('location', { ...location, assign });
+    const camera = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => undefined);
+    const user = await open('/competitions/1/');
+    await user.click(await screen.findByRole('link', { name: 'Photograph the score sheet of Ben Baker v Cat Cooper' }));
+    const input = camera.mock.contexts[0] as HTMLInputElement;
+    expect(input.getAttribute('capture')).toBe('environment');
+    camera.mockRestore();
+    fireEvent.change(input, { target: { files: [new File(['x'], 'a.jpg', { type: 'image/jpeg' })] } });
+    await vi.waitFor(() => { expect(assign).toHaveBeenCalledWith(expect.stringMatching(/scan\/#white=Ben\+Baker&.*&photo=ready$/)); });
+    expect(kept).toEqual(['/fixture-photo']);
   });
 });

@@ -1,4 +1,4 @@
-import { useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { Button } from '../../components/Button';
 import { hasCameraApp } from '../../services/camera';
 import { CameraDialog } from './CameraDialog';
@@ -9,13 +9,21 @@ interface PhotoButtonsProps {
   label: string;
   variant?: 'primary' | 'plain';
   disabled: boolean;
+  /** Starts with the camera of a computer. A phone opens its camera only after a tap. */
+  startsFilming?: boolean;
+  /** Called once the camera was opened that way, so that it is not opened again. */
+  onFilming?: () => void;
   onPhoto: (photo: File) => void;
 }
 
-export function PhotoButtons({ label, variant = 'plain', disabled, onPhoto }: PhotoButtonsProps) {
+export function PhotoButtons({ label, variant = 'plain', disabled, startsFilming = false, onFilming, onPhoto }: PhotoButtonsProps) {
   const chooser = useRef<HTMLInputElement>(null);
   const cameraApp = useRef<HTMLInputElement>(null);
-  const [filming, setFilming] = useState(false);
+  const [filming, setFilming] = useState(() => startsFilming && !hasCameraApp());
+
+  useEffect(() => {
+    if (startsFilming) onFilming?.();
+  }, [startsFilming, onFilming]);
 
   function handleFile(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
