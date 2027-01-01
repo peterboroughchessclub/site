@@ -118,6 +118,23 @@ export async function saveDates(env: Env, competition: number, body: unknown): P
   ]);
 }
 
+/** The games of one round that are still to be played. They replace what was saved for it before, but never a result. */
+export async function saveFixtures(env: Env, competition: number, body: unknown): Promise<void> {
+  const { round = null, playedOn = null } = readFields({ round: whole(1, 200), playedOn: day }, body, ['round', 'playedOn']);
+  const games = list((body as { games?: unknown }).games).map((game) => readFields({ white: id, black: id }, game, ['white', 'black']));
+  const players = games.flatMap(({ white, black }) => [white, black]);
+  if (games.length === 0) throw new Refusal(400, 'There are no games in this round');
+  if (new Set(players).size < players.length) throw new Refusal(400, 'Someone is in this round twice');
+  await competitionOf(env, competition);
+  await change(env, 'league', [
+    env.DB.prepare("DELETE FROM matches WHERE competition = ? AND round = ? AND result = 'UNPLAYED' AND fromEcf = 0").bind(competition, round),
+    env.DB.prepare(
+      `INSERT INTO matches (competition, white, black, playedOn, round, board)
+       SELECT ?, value ->> 'white', value ->> 'black', ?, ?, key + 1 FROM json_each(?)`,
+    ).bind(competition, playedOn, round, JSON.stringify(games)),
+  ]);
+}
+
 export async function saveEntrants(env: Env, competition: number, body: unknown): Promise<void> {
   const { players } = body as { players?: unknown };
   const wanted = list(players).map((player) => readFields({ player: id, isIn: flag }, { player, isIn: 1 })['player']);

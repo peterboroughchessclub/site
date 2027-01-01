@@ -140,9 +140,9 @@ describe('scan screen', () => {
 
   const photo = (name = 'sheet.jpg') => new File(['pixels'], name, { type: 'image/jpeg' });
 
-  async function scan(store = memoryStore()) {
+  async function scan(store = memoryStore(), address = '/scan') {
     render(
-      <MemoryRouter initialEntries={['/scan']}>
+      <MemoryRouter initialEntries={[address]}>
         <App store={store} />
       </MemoryRouter>,
     );
@@ -171,6 +171,24 @@ describe('scan screen', () => {
     expect((await store.games()).map(({ game }) => game.moves.length)).toEqual([3]);
     expect(findGame).toHaveBeenCalledTimes(1);
     expect(FakeWorker.requests).toHaveLength(1);
+  });
+
+  it('says whose sheet to photograph, and can forget it', async () => {
+    render(<MemoryRouter initialEntries={['/scan#white=Florian+B.&black=Dave+W.']}><App /></MemoryRouter>);
+    expect(await screen.findByText('Florian B. v Dave W.')).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Scan another game' }));
+    expect(screen.queryByText('Florian B. v Dave W.')).toBeNull();
+  });
+
+  it('keeps the names that came with a fixture', async () => {
+    findGame.mockResolvedValue(FOUND);
+    const store = memoryStore();
+    await scan(store, '/scan#white=Florian+B.&black=Dave+W.&event=Div+1&date=2027-01-14&round=3');
+    expect(await screen.findByRole('button', { name: 'Nf3 is right' })).toBeInTheDocument();
+    const [saved] = await store.games();
+    expect(saved?.game.moves).toHaveLength(3);
+    expect(saved?.game.tags).toEqual({ White: 'Florian B.', Black: 'Dave W.', Event: 'Div 1', Date: '2027.01.14', Round: '3' });
+    expect(readNames).not.toHaveBeenCalled();
   });
 
   it('goes straight to the board if there is nothing to check', async () => {

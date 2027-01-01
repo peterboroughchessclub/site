@@ -1,10 +1,12 @@
 import { Link, useSearchParams } from 'react-router';
 import { Page, Waiting } from '../app/Page';
 import { isDay, lastMonths, showDay } from '../core/days';
+import { fixtures } from '../core/fixtures';
 import { isPlaying, lastLeagueGames, ratingChanges } from '../core/ratings';
 import { standings } from '../core/standings';
 import { usualOrder } from './CompetitionsPage';
 import { useLeague, type LeagueData } from './data';
+import { Fixtures } from './Fixtures';
 import { CompetitionLink, PlayerLink, shortName, showPoints } from './names';
 import { PictureButton } from './PictureButton';
 import { drawRatingChanges } from './pictures';
@@ -28,6 +30,7 @@ function Overview({ data }: { data: LeagueData }) {
         <div className="stat"><strong>{active.length}</strong><span>Active players</span></div>
         <div className="stat"><strong>{running.length}</strong><span>Running competitions</span></div>
       </div>
+      <NextGames data={data} />
       <div className="two">
         <section>
           <h2>Leaderboards</h2>
@@ -37,6 +40,12 @@ function Overview({ data }: { data: LeagueData }) {
       </div>
     </>
   );
+}
+
+/** Nothing at all between rounds. */
+export function NextGames({ data }: { data: LeagueData }) {
+  const matches = fixtures(data, data.today);
+  return matches.length > 0 && <section><h2>Fixtures</h2><Fixtures data={data} matches={matches} /></section>;
 }
 
 /** The first three of every league that is running. */

@@ -8,6 +8,7 @@ import { crossTable, type Cell, type CrossTable } from '../core/standings';
 import { SPECIAL_POINTS, type Competition, type Match, type SpecialKind } from '../core/types';
 import { showPeriod } from './CompetitionsPage';
 import { useLeague, type LeagueData } from './data';
+import { Fixtures } from './Fixtures';
 import { MatchTable } from './MatchTable';
 import { CompetitionLink, fullName, KINDS, PlayerLink, shortName, showPoints, TIME_CONTROLS } from './names';
 import { PictureButton } from './PictureButton';
@@ -25,7 +26,9 @@ export function CompetitionPage() {
 function CompetitionDetails({ data, competition }: { data: LeagueData; competition: Competition }) {
   const { id, name, kind, timeControl, season, isActive, location, description, externalUrl, previousSeason } = competition;
   const table = crossTable(data, competition, data.ratings, data.today);
-  const matches = data.matches.filter((match) => match.competition === id).sort(newestFirst);
+  const all = data.matches.filter((match) => match.competition === id);
+  const matches = all.filter(({ result }) => result !== 'UNPLAYED').sort(newestFirst);
+  const waiting = all.filter(({ result }) => result === 'UNPLAYED');
   const entrants = data.entrants.filter((entrant) => entrant.competition === id).map(({ player }) => data.player(player)).sort(byName);
   const session = useSession();
   const edit = `/manage/competitions/${String(id)}`;
@@ -48,13 +51,14 @@ function CompetitionDetails({ data, competition }: { data: LeagueData; competiti
       )}
       {/* Not for everyone: a public page should not point at people for this. */}
       {session && isActive === 1 && lapsed.length > 0 && (
-        <p className="notice info"><span>ECF membership expired, so no rated games: {lapsed.map((player, i) => <span key={player.id}>{i > 0 && ', '}<PlayerLink player={player} /></span>)}.</span></p>
+        <p className="notice info"><span>ECF membership expired, so no rated games: {lapsed.map((player, i) => <span key={player.id}>{i > 0 && ', '}<PlayerLink player={player} /></span>)}</span></p>
       )}
+      {waiting.length > 0 && <section><h2>Fixtures</h2><Fixtures data={data} matches={waiting} isNamed={false} /></section>}
       {table.rows.length > 0 ? <Standings table={table} /> : <p className="empty">Nobody has played or entered yet.</p>}
 
       <section>
         <h2>Matches</h2>
-        {matches.length > 0 ? <MatchTable data={data} matches={matches} second="round" /> : <p className="empty">No matches yet.</p>}
+        {matches.length > 0 ? <MatchTable data={data} matches={matches} second="round" /> : <p className="empty">No results yet.</p>}
       </section>
 
       <section>

@@ -7,6 +7,7 @@ import type { Match } from '../core/types';
 import { usualOrder } from './CompetitionsPage';
 import { useLeague, type LeagueData } from './data';
 import { Choice, pageOf, Pages, SortHeader, sorted, useListAddress } from './list';
+import { ScanLink } from './Fixtures';
 import { MatchTable } from './MatchTable';
 import { CompetitionLink, EcfLink, fullName, PlayerLink, showResult, withSeason } from './names';
 
@@ -84,7 +85,7 @@ function MatchDetails({ data, match }: { data: LeagueData; match: Match }) {
   const [white, black] = [data.player(match.white), data.player(match.black)];
   const session = useSession();
   return (
-    <Page actions={session && <Link className="button" to={`/manage/matches/${String(match.id)}/`}>Edit</Link>} title={`${fullName(white)} v ${fullName(black)}`} intro={<CompetitionLink competition={competition} />}>
+    <Page actions={<><ScanLink data={data} match={match} isLong />{session && <Link className="button" to={`/manage/matches/${String(match.id)}/`}>Edit</Link>}</>} title={`${fullName(white)} v ${fullName(black)}`} intro={<CompetitionLink competition={competition} />}>
       <div className="card score-card">
         {[white, black].map((player, i) => {
           const rating = ratingOn(data.ratings, player.id, match.playedOn, ratingKind(competition));

@@ -1,8 +1,10 @@
 import { useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
 import { NotFound, Page, Waiting } from '../app/Page';
-import { useAnswer } from '../app/service';
+import { leagueSource, messageOf, useAnswer } from '../app/service';
 import { askAsEditor } from '../app/session';
+import { isDay } from '../core/days';
+import { nextRound } from '../core/fixtures';
 import { MOST_PLAYERS, proposeRound, USUAL_WEIGHTS, type PairingType, type Round } from '../core/pairing';
 import { participants } from '../core/standings';
 import type { Competition } from '../core/types';
@@ -68,9 +70,44 @@ function Pairing({ data, competition, templates }: { data: LeagueData; competiti
             </table>
           </div>
           {round.bye && <p><strong>{fullName(round.bye)}</strong> has no opponent. Enter the bye with the results.</p>}
-          <p className="muted">This is only a suggestion. Nothing was saved. Write it down before you leave this page.</p>
+          <SaveRound data={data} competition={competition} round={round} />
         </section>
       )}
     </Page>
+  );
+}
+
+/** Until it is saved, a suggestion is only on this page. */
+function SaveRound({ data, competition, round }: { data: LeagueData; competition: Competition; round: Round }) {
+  const navigate = useNavigate();
+  const [number, setNumber] = useState(() => String(nextRound(data, competition.id)));
+  const [day, setDay] = useState(data.today);
+  const [state, setState] = useState<'ready' | 'saving' | { error: string }>('ready');
+  const isGood = /^[1-9]\d{0,2}$/.test(number) && Number(number) <= 200 && isDay(day);
+  const inRound = data.matches.filter((match) => match.competition === competition.id && match.round === Number(number));
+  const save = async () => {
+    setState('saving');
+    const games = round.boards.map(({ white, black }) => ({ white: white.id, black: black.id }));
+    const path = `/competitions/${String(competition.id)}`;
+    try {
+      await askAsEditor(`/edit${path}/fixtures`, { method: 'PUT', body: { round: Number(number), playedOn: day, games } });
+      await leagueSource.refresh(true);
+      await navigate(`${path}/`);
+    } catch (error) {
+      setState({ error: messageOf(error) });
+    }
+  };
+  return (
+    <>
+      <p>Save these games to show them on the website. Each one gets a button to scan its score sheet.</p>
+      <div className="filters">
+        <label>Round <input type="number" min={1} max={200} value={number} onChange={(event) => { setNumber(event.target.value); }} /></label>
+        <label>Date <input type="date" value={day} onChange={(event) => { setDay(event.target.value); }} /></label>
+        <button type="button" className="button primary" disabled={!isGood || state === 'saving'} onClick={() => { void save(); }}>{state === 'saving' ? 'Saving' : 'Save as fixtures'}</button>
+      </div>
+      {inRound.some(({ result }) => result !== 'UNPLAYED') && <p className="notice info">This round has results already. They stay, and these games are added.</p>}
+      {inRound.some(({ result, fromEcf }) => result === 'UNPLAYED' && !fromEcf) && <p className="notice info">This round has fixtures already. Saving replaces them.</p>}
+      {typeof state === 'object' && <p className="notice error" role="alert">{state.error}</p>}
+    </>
   );
 }

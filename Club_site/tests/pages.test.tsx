@@ -144,8 +144,12 @@ describe('the league pages', () => {
       '#PlayerPointsGamesPerf.R1R2', '1Ann Archer 15201½2–2+3=', '2Ben Baker 170011–1–CW', '3Cat Cooper½1–·1=',
     ]);
     expect(within(games).getAllByRole('row').slice(1).map((row) => row.textContent)).toEqual([
-      '10 Dec 20262Cat Cooper½–½Ann Archer 1520', '3 Dec 20261Ann Archer 15201–0Ben Baker 1700', 'No date3Ben BakerTo playCat Cooper',
+      '10 Dec 20262Cat Cooper½–½Ann Archer 1520', '3 Dec 20261Ann Archer 15201–0Ben Baker 1700',
     ]);
+    // What is still to be played stands apart, with a way to scan it.
+    expect(screen.getByText('Round 3, no date yet')).toBeTruthy();
+    const scan = screen.getByRole('link', { name: 'Scan the score sheet of Ben Baker v Cat Cooper' });
+    expect(scan.getAttribute('href')).toMatch(/^\/Chess_score_sheet_eater\/scan\/#white=Ben\+Baker&black=Cat\+Cooper&/);
   });
 
   it('filter and sort the players, with the choice in the address', async () => {

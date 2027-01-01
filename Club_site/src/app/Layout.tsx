@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { CLUB_MENU } from '../../../Chess_score_sheet_eater/src/app/club-menu';
+import { Icon } from './Icon';
 import { useSession } from './session';
 
 interface Section {
@@ -85,13 +86,5 @@ export function Layout() {
         </p>
       </footer>
     </div>
-  );
-}
-
-function Icon({ path }: { path: string }) {
-  return (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d={path} />
-    </svg>
   );
 }

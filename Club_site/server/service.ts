@@ -1,7 +1,7 @@
 import { Refusal, notFound, type Env } from './database';
 import { updateCompetition, updatePlayer, type Fetch } from './ecf-update';
 import {
-  addRow, changeMatch, checkCompetition, deleteRow, readLeague, readPrivatePlayers, readRatings, saveDates, saveEntrants, saveGrid,
+  addRow, changeMatch, checkCompetition, deleteRow, readLeague, readPrivatePlayers, readRatings, saveDates, saveEntrants, saveFixtures, saveGrid,
 } from './league';
 import { addPoll, castVote, changePoll, deletePoll, deleteVote, listPolls, showPoll } from './polls';
 import {
@@ -105,6 +105,7 @@ async function editTable(
   if (!id) throw notFound();
   if (method === 'PUT' && table === 'competitions') {
     if (part === 'grid') return done(saveGrid(env, id, body));
+    if (part === 'fixtures') return done(saveFixtures(env, id, body));
     if (part === 'dates') return done(saveDates(env, id, body));
     if (part === 'entrants') return done(saveEntrants(env, id, body));
   }

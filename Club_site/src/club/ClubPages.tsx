@@ -4,7 +4,7 @@ import privacy from '../../../docs/score-sheet-privacy.md?raw';
 import { Page } from '../app/Page';
 import { newsSource, useSource } from '../app/service';
 import { useLeague } from '../league/data';
-import { Leaderboards } from '../league/OverviewPage';
+import { Leaderboards, NextGames } from '../league/OverviewPage';
 import { isImportant, NewsList, Notices } from '../news/NewsPages';
 import gallery from './gallery.html?raw';
 import history from './history.html?raw';
@@ -38,6 +38,7 @@ export function Home() {
         </div>
       </div>
       <div dangerouslySetInnerHTML={{ __html: homeTop }} />
+      {league && <NextGames data={league} />}
       {league && (
         <section>
           <div className="page-head"><h2>Top of the league</h2><Link to="/overview/">Tables and ratings</Link></div>

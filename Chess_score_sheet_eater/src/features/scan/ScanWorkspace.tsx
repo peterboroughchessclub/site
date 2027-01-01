@@ -5,6 +5,7 @@ import { useSession, useSessionDispatch } from '../../app/session-context';
 import { Button } from '../../components/Button';
 import { Notice } from '../../components/Notice';
 import { applyMove, createGame, fenAtPly, gameFromMoves, playersOf, type PlayedMove } from '../../core/chess/game';
+import { givenGame } from '../../core/chess/given-game';
 import { doubtfulMoves } from '../../core/reconstruction/doubts';
 import type { FoundGame } from '../../services/reconstruction/messages';
 import { canSend, sentSheets } from '../../services/shared-sheets';
@@ -43,6 +44,16 @@ export function ScanWorkspace() {
   /** A photo that was just chosen. It is saved once it turns out to be a picture. */
   const [fresh, setFresh] = useState<{ id: string; photo: Blob; round: number } | null>(null);
 
+  const { hash } = useLocation();
+  const navigate = useNavigate();
+  useEffect(() => {
+    const given = givenGame(hash);
+    if (!given) return;
+    dispatch({ type: 'gameOpened', id: newId(), keep: false, game: { ...createGame(given.tags), result: given.result } });
+    // Without the names in the address, so that going back does not start the game again.
+    void navigate('/scan', { replace: true });
+  }, [hash, dispatch, navigate]);
+
   useEffect(() => {
     let left = false;
     store
@@ -80,11 +91,18 @@ export function ScanWorkspace() {
     if (view === '/board') return <BoardPage />;
     if (isLoading) return null;
     if (view === '/send') return <Navigate to="/scan" replace />;
+    const isGiven = game.moves.length === 0 && (game.tags['White'] ?? game.tags['Black']) !== undefined;
     return (
       <div className={styles.page}>
         <Intro>
           <PhotoButtons label="Score sheet photo" variant="primary" disabled={false} onPhoto={begin} />
         </Intro>
+        {isGiven && (
+          <Notice>
+            <span><strong>{playersOf(game)}</strong><br />Take a photo of this game’s score sheet. The names are filled in already.</span>
+            <Button onClick={openEmpty}>Scan another game</Button>
+          </Notice>
+        )}
         <ScanSteps
           begun={false}
           photo={{ note: 'Take or choose one', done: false }}

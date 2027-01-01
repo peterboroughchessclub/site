@@ -201,6 +201,14 @@ describe('the league', () => {
     await user.click(screen.getByRole('button', { name: 'Suggest the round' }));
     expect(screen.getAllByRole('row')).toHaveLength(2);
     expect(screen.getByText(/has no opponent/)).toBeTruthy();
+    // The game of round 2 was never played, so this takes its place.
+    expect(screen.getByLabelText<HTMLInputElement>('Round').value).toBe('2');
+    expect(screen.getByText(/Saving replaces them/)).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Save as fixtures' }));
+    await heading('Div 1');
+    expect(screen.getByRole('heading', { name: 'Fixtures' })).toBeTruthy();
+    expect(screen.getAllByRole('link', { name: /^Scan the score sheet of / })).toHaveLength(1);
+    expect(row('SELECT round, board, result FROM matches WHERE round = 2')).toEqual([{ round: 2, board: 1, result: 'UNPLAYED' }]);
   });
 
   it('fetches from the ECF at once', async () => {

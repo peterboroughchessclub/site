@@ -21,6 +21,21 @@ describe('editing', () => {
     expect((await league()).players[0]).toMatchObject({ id: 1, firstName: 'Anna', lastName: 'X.' });
   });
 
+  it('saves a round of fixtures, and replaces only what nobody played', async () => {
+    const { helper, league } = await withLeague();
+    const save = (body: object) => helper('PUT', '/edit/competitions/1/fixtures', body);
+    const round = { round: 2, playedOn: '2027-01-14' };
+    expect((await save({ ...round, games: [{ white: 1, black: 2 }, { white: 2, black: 3 }] })).status).toBe(400);
+    expect((await save({ ...round, games: [] })).status).toBe(400);
+    expect((await save({ ...round, games: [{ white: 1, black: 99 }] })).status).toBeGreaterThanOrEqual(400);
+    expect((await league()).matches).toHaveLength(2);
+    expect((await save({ ...round, games: [{ white: 2, black: 1 }, { white: 4, black: 3 }] })).status).toBeLessThan(300);
+    const saved = (await league()).matches.filter((match: { round: number }) => match.round === 2);
+    expect(saved).toMatchObject([{ white: 2, black: 1, board: 1, playedOn: '2027-01-14', result: 'UNPLAYED' }, { white: 4, black: 3, board: 2 }]);
+    await save({ round: 1, playedOn: '2027-01-14', games: [{ white: 3, black: 4 }] });
+    expect((await league()).matches.filter((match: { round: number }) => match.round === 1)).toHaveLength(2);
+  });
+
   it('does not keep an answer that was put together while something changed', async () => {
     const { env, helper, call, league } = await withLeague();
     await helper('PUT', '/edit/players/1', { firstName: 'Anna' });

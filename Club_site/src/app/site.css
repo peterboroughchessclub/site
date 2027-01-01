@@ -135,6 +135,12 @@ button.link { padding: 0; background: none; border: 0; color: var(--ink); text-d
 ul.plain-list { padding: 0; }
 .board { display: grid; gap: 0.75rem; align-content: start; }
 .board li strong { font-size: 1.25rem; }
+/* Board number, players, and the button to scan: large enough for a thumb. */
+.fixtures h3 { margin: 0; }
+.fixtures p { margin: 0; }
+.fixtures ul { padding: 0.75rem 0.75rem 0.75rem 1.25rem; }
+.scan { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: var(--radius); background: var(--ink); color: var(--on-ink); }
+.scan:hover { background: var(--accent); color: #111; }
 .board li { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 0.75rem; }
 summary { cursor: pointer; }
 summary h2 { display: inline; }
