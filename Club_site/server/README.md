@@ -37,11 +37,13 @@ In this folder. Wrangler is Cloudflare's own tool.
 
 ## Putting it online
 
-Online since 1 January 2027 at https://club.peterboroughchess.workers.dev, still without data or accounts. The id of
+Online since 1 January 2027 at https://club.peterboroughchess.workers.dev. The id of
 the database is in `wrangler.jsonc`.
 
 - After a change: `npx wrangler@4 deploy`. After a new file in `migrations`, first
   `npx wrangler@4 d1 migrations apply club --remote`.
+- Answers are kept ready in the database. If the change affects what an answer contains, empty them after deploying:
+  `npx wrangler@4 d1 execute club --remote --command "DELETE FROM answers"`.
 - The first administrator: the owner runs `node scripts/add-admin.ts --remote` in `Club_site` and types a password.
 
 ## The data of the Django site

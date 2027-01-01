@@ -24,7 +24,7 @@ export function Polls() {
   const polls = useAnswer<Poll[]>(askAsEditor, '/edit/polls');
   const templates = useAnswer<Templates>(askAsEditor, '/edit/templates');
   return (
-    <Page title="Polls" intro="Anyone with the link can vote, without an account." actions={<Link className="button primary" to="/manage/polls/new/">New poll</Link>}>
+    <Page title="Polls" intro="Anyone with the link can vote. No account is needed." actions={<Link className="button primary" to="/manage/polls/new/">New poll</Link>}>
       {!polls.data && <Waiting error={polls.error} retry={polls.retry} />}
       {polls.data?.length === 0 && <p className="empty">No polls yet.</p>}
       {polls.data && polls.data.length > 0 && (
@@ -61,7 +61,7 @@ export function NewPoll() {
   if (!data) return <Page title="New poll"><Waiting error={error} retry={retry} /></Page>;
   const options = data.polls.find(({ id }) => id === template)?.options ?? ['Yes', 'No', 'Maybe'];
   return (
-    <Page title="New poll" intro="The answers cannot be changed later, because people will have voted for them.">
+    <Page title="New poll" intro="You cannot change the answers later.">
       <div className="narrow stack">
         {data.polls.length > 0 && (
           <div className="filters">

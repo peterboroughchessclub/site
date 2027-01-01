@@ -12,7 +12,7 @@ import { drawRatingChanges } from './pictures';
 export function OverviewPage() {
   const { data, error, retry } = useLeague();
   return (
-    <Page title="Overview" intro="Who leads in the running leagues, and how members’ ratings are moving.">
+    <Page title="Overview" intro="See who leads each league and how members’ ratings are moving.">
       {data ? <Overview data={data} /> : <Waiting error={error} retry={retry} />}
     </Page>
   );

@@ -1,4 +1,5 @@
 import type { Competition, Entrant, League, Match, Player, PrivatePlayer, Ratings, RatingKind, Special } from '../src/core/types';
+import { withShortSurnames } from '../src/core/short-names';
 import { SPECIAL_POINTS } from '../src/core/types';
 import { notFound, Refusal, type Env } from './database';
 import { choice, day, flag, id, optional, readFields, whole } from './fields';
@@ -16,7 +17,8 @@ export async function readLeague({ DB }: Env): Promise<League> {
     DB.prepare('SELECT * FROM entrants').all<Entrant>(),
   ]);
   return {
-    players: players.results,
+    // Anyone can read this answer, so the whole surnames stay in the database.
+    players: withShortSurnames(players.results),
     competitions: competitions.results,
     matches: matches.results,
     specials: specials.results,

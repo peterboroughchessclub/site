@@ -30,7 +30,7 @@ export function Home() {
         <div>
           {news && <Notices posts={news} />}
           <h1>Chess in Peterborough since 1893</h1>
-          <p>A friendly club for every level, from first games to rated league chess. We meet on Thursday evenings at the Broadway Club.</p>
+          <p>A friendly club for every level. Play your first game or join our rated league. We meet on Thursday evenings at the Broadway Club.</p>
           <div className="actions">
             <Link className="button accent" to="/overview/">League tables</Link>
             <a className="button outline" href="#meet">When we meet</a>
@@ -57,7 +57,7 @@ export function Home() {
 
 export function History() {
   return (
-    <Page title="History" intro="Founded at The Bedford Coffee House on 30 August 1893, and playing in Peterborough ever since.">
+    <Page title="History" intro="The club was founded at The Bedford Coffee House on 30 August 1893. We have played in Peterborough ever since.">
       <Text html={history} />
     </Page>
   );
@@ -65,7 +65,7 @@ export function History() {
 
 export function Trophies() {
   return (
-    <Page title="Trophies" intro={<>The cups played for at the club. For current standings, see <Link to="/competitions/">Competitions</Link>.</>}>
+    <Page title="Trophies" intro={<>These are the cups we play for. <Link to="/competitions/">Competitions</Link> has the current standings.</>}>
       <Text html={trophies} />
     </Page>
   );
@@ -75,7 +75,7 @@ export function Tuition() {
   return (
     <Page
       title="Tuition"
-      intro="Help for beginners reaching intermediate level, and guidance for intermediate players who want to improve. Free, and never obligatory."
+      intro="Free help for beginners and for players who want to improve."
     >
       <Text html={tuition} />
     </Page>

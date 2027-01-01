@@ -30,5 +30,5 @@ export function Waiting({ error, retry }: { error: string | null; retry: () => v
 }
 
 export function NotFound() {
-  return <Page title="Page not found" intro="This address leads nowhere. It may be old, or have a typing mistake."><a className="button" href="/">To the front page</a></Page>;
+  return <Page title="Page not found" intro="This address leads nowhere. It may be old or mistyped."><a className="button" href="/">To the front page</a></Page>;
 }

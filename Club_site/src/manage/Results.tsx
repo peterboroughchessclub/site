@@ -75,7 +75,7 @@ function Results({ data, competition }: { data: LeagueData; competition: Competi
   const label = round === null ? 'Games without a round' : `Round ${String(round)}`;
   const addGame = `/manage/matches/new/?competition=${String(competition.id)}${round === null ? '' : `&round=${String(round)}`}`;
   return (
-    <Page title={`Results: ${shortName(competition)}`} actions={<Link className="button" to={`/competitions/${String(competition.id)}/`}>Back to the table</Link>} intro="Choose a round, and fill in what happened. Everything is saved together at the end.">
+    <Page title={`Results: ${shortName(competition)}`} actions={<Link className="button" to={`/competitions/${String(competition.id)}/`}>Back to the table</Link>} intro="Choose a round and fill in what happened. Everything is saved together at the end.">
       <div className="filters">
         <label>Show <select value={round ?? 'none'} onChange={(event) => { setParams({ round: event.target.value }, { replace: true }); }}>
           {rounds.map((one) => <option key={one} value={one ?? 'none'}>{one === null ? 'Games without a round' : `Round ${String(one)}${one > last ? ' (new)' : ''}`}</option>)}

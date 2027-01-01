@@ -38,7 +38,7 @@ export function NewsPage() {
   const { data, error, retry } = useSource(newsSource);
   const session = useSession();
   return (
-    <Page title="Club news" intro="Event write-ups, results round-ups and club notices." actions={session && <Link className="button" to="/manage/news/">Write or edit</Link>}>
+    <Page title="Club news" intro="Event reports and club notices." actions={session && <Link className="button" to="/manage/news/">Write or edit</Link>}>
       {!data && <Waiting error={error} retry={retry} />}
       {data && (data.length > 0 ? <NewsList posts={data} /> : <p className="empty">No news posted yet.</p>)}
     </Page>

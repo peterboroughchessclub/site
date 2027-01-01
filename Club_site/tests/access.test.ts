@@ -46,6 +46,18 @@ describe('who may do what', () => {
     expect((await helper('GET', '/edit/players')).data[0]).toMatchObject({ email: 'ann@x.test', notes: 'shy' });
   });
 
+  it('shows visitors only the first letter of a surname, or as many as tell two people apart', async () => {
+    const { call, helper } = await service();
+    for (const [firstName, lastName] of [['Florian', 'Biermann'], ['Chris', 'Mitchell'], ['chris', 'Mulholland'], ['Ian', 'Ervin'], ['Ian', 'Ervin'], ['Al', 'Mi'], ['Al', 'Mill'], ['Özer', 'Öz']]) {
+      await helper('POST', '/edit/players', { firstName, lastName });
+    }
+    const { data } = await call('GET', '/league');
+    const names = (data.players as { firstName: string; lastName: string }[]).map((player) => `${player.firstName} ${player.lastName}`);
+    expect(names.sort()).toEqual(['Al Mi.', 'Al Mil.', 'Chris Mi.', 'Florian B.', 'Ian E.', 'Ian E.', 'chris Mu.', 'Özer Ö.']);
+    expect(JSON.stringify(data)).not.toMatch(/Biermann|Mitchell/);
+    expect((await helper('GET', '/edit/players')).data).toContainEqual(expect.objectContaining({ lastName: 'Biermann' }));
+  });
+
   it('answers only the website, as far as browsers are concerned', async () => {
     const { call } = await service();
     const { status, headers } = await call('OPTIONS', '/edit/players');

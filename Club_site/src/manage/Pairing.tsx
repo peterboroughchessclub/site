@@ -68,7 +68,7 @@ function Pairing({ data, competition, templates }: { data: LeagueData; competiti
             </table>
           </div>
           {round.bye && <p><strong>{fullName(round.bye)}</strong> has no opponent. Enter the bye with the results.</p>}
-          <p className="muted">This is only a suggestion, and nothing was saved. Write it down before you leave this page.</p>
+          <p className="muted">This is only a suggestion. Nothing was saved. Write it down before you leave this page.</p>
         </section>
       )}
     </Page>

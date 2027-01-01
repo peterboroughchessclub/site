@@ -55,9 +55,9 @@ function Overview() {
       actions={<><Link className="button" to="/manage/password/">Change my password</Link><button type="button" className="button" onClick={() => { void signOut().catch(() => undefined); }}>Sign out</button></>}
     >
       <div className="tiles">
-        <Tile to="/competitions/?status=current" title="Results">Open a competition to fill in results, byes and dates, or to pair the next round.</Tile>
-        <Tile to="/manage/news/" title="News">Write a post, or change one.</Tile>
-        <Tile to="/manage/polls/" title="Polls">Ask who is coming, with a link for the group chat.</Tile>
+        <Tile to="/competitions/?status=current" title="Results">Open a competition to fill in results or pair the next round.</Tile>
+        <Tile to="/manage/news/" title="News">Write or change a post.</Tile>
+        <Tile to="/manage/polls/" title="Polls">Ask who is coming. Share the link in the group chat.</Tile>
         <Tile to="/manage/players/new/" title="New player">The ECF update adds players by itself. This is for someone without games yet.</Tile>
         <Tile to="/manage/competitions/new/" title="New competition">For example next season’s division.</Tile>
       </div>
@@ -78,7 +78,7 @@ function EcfProblems() {
   return (
     <section>
       <h2>Updates from the ECF</h2>
-      <p>Results, ratings and memberships come from the ECF website by themselves, a little every quarter of an hour. Results are looked up daily, and players who play weekly. To have something at once, use “Update from the ECF” on the competition, or on the player’s edit page.</p>
+      <p>Results, ratings and memberships come from the ECF website by themselves. Results are checked daily. Active players are checked weekly. Need something now? Press “Update from the ECF” on the competition or on the player’s edit page.</p>
       {!data && <Waiting error={error} retry={retry} />}
       {data && <p className="muted">{last ? `The last player was updated on ${showDay(last.slice(0, 10))}.` : 'No player has been updated yet.'}</p>}
       {failed.length > 0 && (

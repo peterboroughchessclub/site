@@ -118,7 +118,7 @@ describe('the league', () => {
     await user.clear(screen.getByLabelText('ECF code'));
     await user.type(screen.getByLabelText('ECF code'), '123456a');
     await user.click(screen.getByRole('button', { name: 'Save' }));
-    await heading('Eve Evans');
+    await heading('Eve E.');
     expect(row('SELECT ecfCode, email, isActive FROM players WHERE id = 5')).toEqual([{ ecfCode: '123456A', email: 'eve@example.com', isActive: 1 }]);
     // The public page does not have it.
     expect(document.body.textContent).not.toContain('eve@example.com');
@@ -146,37 +146,37 @@ describe('the league', () => {
     cleanup();
 
     await open('/manage/matches/new/?competition=2&round=3');
-    await user.selectOptions(await screen.findByLabelText('White'), 'Dan Draper');
-    await user.selectOptions(screen.getByLabelText('Black'), 'Dan Draper');
+    await user.selectOptions(await screen.findByLabelText('White'), 'Dan D.');
+    await user.selectOptions(screen.getByLabelText('Black'), 'Dan D.');
     await user.click(screen.getByRole('button', { name: 'Save' }));
     expect((await screen.findByRole('alert')).textContent).toContain('Black: nobody plays against themselves');
-    await user.selectOptions(screen.getByLabelText('Black'), 'Ann Archer');
+    await user.selectOptions(screen.getByLabelText('Black'), 'Ann A.');
     await user.click(screen.getByRole('button', { name: 'Save' }));
-    await heading('Dan Draper v Ann Archer');
+    await heading('Dan D. v Ann A.');
     expect(row('SELECT competition, round, board, result FROM matches WHERE id = 3')).toEqual([{ competition: 2, round: 3, board: null, result: 'UNPLAYED' }]);
   });
 
   it('fills in a round: results, dates and byes, and only sends what changed', async () => {
     await server.boss('PUT', '/edit/competitions/1/entrants', { players: [4] });
     const user = await open('/manage/competitions/1/results/', 'helper');
-    await user.selectOptions(await screen.findByLabelText('Result of Cat Cooper v Ann Archer'), '0.5-0.5');
+    await user.selectOptions(await screen.findByLabelText('Result of Cat C. v Ann A.'), '0.5-0.5');
     await user.type(screen.getByLabelText('Date for all its games'), '2026-12-10');
     // Ann and Cat play now, so only the others can have a bye.
-    expect(screen.queryByLabelText('What Ann Archer gets')).toBeNull();
-    await user.selectOptions(screen.getByLabelText('What Ben Baker gets'), 'CW');
+    expect(screen.queryByLabelText('What Ann A. gets')).toBeNull();
+    await user.selectOptions(screen.getByLabelText('What Ben B. gets'), 'CW');
     await user.selectOptions(screen.getByLabelText('Show'), '1');
-    await user.selectOptions(screen.getByLabelText('What Dan Draper gets'), 'R');
+    await user.selectOptions(screen.getByLabelText('What Dan D. gets'), 'R');
     await user.click(screen.getByRole('button', { name: 'Save everything' }));
     await heading('Div 1');
     expect(row('SELECT result, playedOn FROM matches ORDER BY id')).toEqual([{ result: '1-0', playedOn: '2026-12-03' }, { result: '0.5-0.5', playedOn: '2026-12-10' }]);
     expect(row('SELECT player, round, kind FROM specials ORDER BY player')).toEqual([{ player: 2, round: 2, kind: 'CW' }, { player: 4, round: 1, kind: 'R' }]);
     const table = screen.getAllByRole('table')[0];
-    expect(table && within(table).getAllByRole('row').map(({ textContent }) => textContent)).toContain('2Ben Baker11–1–CW');
+    expect(table && within(table).getAllByRole('row').map(({ textContent }) => textContent)).toContain('2Ben B.11–1–CW');
   });
 
   it('keeps the changes when saving fails', async () => {
     const user = await open('/manage/competitions/1/results/', 'helper');
-    await user.selectOptions(await screen.findByLabelText('Result of Cat Cooper v Ann Archer'), '1-0');
+    await user.selectOptions(await screen.findByLabelText('Result of Cat C. v Ann A.'), '1-0');
     isOffline = true;
     await user.click(screen.getByRole('button', { name: 'Save everything' }));
     expect((await screen.findByRole('alert')).textContent).toContain('cannot be reached');
@@ -188,8 +188,8 @@ describe('the league', () => {
 
   it('chooses entrants', async () => {
     const user = await open('/manage/competitions/1/entrants/', 'helper');
-    expect((await screen.findByLabelText<HTMLInputElement>(/Ann Archer/)).disabled).toBe(true);
-    await user.click(screen.getByLabelText('Dan Draper'));
+    expect((await screen.findByLabelText<HTMLInputElement>(/Ann A./)).disabled).toBe(true);
+    await user.click(screen.getByLabelText('Dan D.'));
     await user.click(screen.getByRole('button', { name: 'Save' }));
     await heading('Div 1');
     expect(row('SELECT player FROM entrants')).toEqual([{ player: 4 }]);
@@ -197,7 +197,7 @@ describe('the league', () => {
 
   it('suggests a round', async () => {
     const user = await open('/manage/competitions/1/pairing/', 'helper');
-    for (const name of [/Ann Archer/, /Ben Baker/, /Cat Cooper/]) await user.click(await screen.findByLabelText(name));
+    for (const name of [/Ann A./, /Ben B./, /Cat C./]) await user.click(await screen.findByLabelText(name));
     await user.click(screen.getByRole('button', { name: 'Suggest the round' }));
     expect(screen.getAllByRole('row')).toHaveLength(2);
     expect(screen.getByText(/has no opponent/)).toBeTruthy();
@@ -208,7 +208,7 @@ describe('the league', () => {
     const user = await open('/competitions/1/', 'helper');
     await user.click(await screen.findByRole('button', { name: 'Update from the ECF' }));
     expect(await screen.findByText('Done. new games: 1, new players: 2.')).toBeTruthy();
-    expect(screen.getAllByRole('link', { name: 'Eve Evans' }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('link', { name: 'Eve E.' }).length).toBeGreaterThan(0);
   });
 
   it('asks before something typed is lost', async () => {

@@ -18,7 +18,7 @@ describe('editing', () => {
     sql.exec("UPDATE players SET firstName = 'Zed' WHERE id = 1");
     expect((await league()).players[0].firstName).toBe('Ann');
     await helper('PUT', '/edit/players/1', { firstName: 'Anna' });
-    expect((await league()).players[0]).toMatchObject({ id: 1, firstName: 'Anna', lastName: 'X' });
+    expect((await league()).players[0]).toMatchObject({ id: 1, firstName: 'Anna', lastName: 'X.' });
   });
 
   it('does not keep an answer that was put together while something changed', async () => {

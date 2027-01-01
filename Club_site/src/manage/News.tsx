@@ -10,7 +10,7 @@ import { RecordForm, valuesOf, type Field, type Value } from './RecordForm';
 export function NewsToEdit() {
   const { data, error, retry } = useAnswer<NewsPost[]>(askAsEditor, '/edit/news');
   return (
-    <Page title="News posts" intro="Everything, with what is not public yet." actions={<Link className="button primary" to="/manage/news/new/">Write a post</Link>}>
+    <Page title="News posts" intro="All posts, including drafts." actions={<Link className="button primary" to="/manage/news/new/">Write a post</Link>}>
       {!data && <Waiting error={error} retry={retry} />}
       {data?.length === 0 && <p className="empty">No posts yet.</p>}
       {data && data.length > 0 && (
@@ -33,9 +33,9 @@ const FIELDS: Field[] = [
   { name: 'title', label: 'Title', required: true, most: 200 },
   { name: 'publishedOn', label: 'Date', type: 'date', required: true },
   { name: 'summary', label: 'Summary', type: 'area', rows: 2, hint: 'One or two sentences for the list of news.' },
-  { name: 'importantUntil', label: 'Important until', type: 'date', hint: 'Shows the title and summary large on the front page, up to and including this day. Leave it empty for ordinary news.' },
+  { name: 'importantUntil', label: 'Important until', type: 'date', hint: 'The title and summary stand out on the front page until the end of this day. Leave it empty for ordinary news.' },
   { name: 'body', label: 'Text', type: 'area', rows: 14, hint: 'An empty line starts a new paragraph. ## makes a heading, **two stars** make bold, - makes a list, and [words](address) makes a link. A board from lichess can be pasted as its embed code.' },
-  { name: 'slug', label: 'Address', hint: 'What comes after /news/. Left empty, it is made from the title. If you change it later, old links stop working.' },
+  { name: 'slug', label: 'Address', hint: 'What comes after /news/. Leave it empty to make it from the title. Old links stop working if you change it later.' },
   { name: 'isPublished', label: 'Show it to everyone', type: 'check', hint: 'Without the tick it stays a draft.' },
 ];
 

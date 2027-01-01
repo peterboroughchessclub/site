@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import type { League } from '../src/core/types';
+import type { League, PrivatePlayer } from '../src/core/types';
 import { service } from './service';
 
 /**
@@ -31,7 +31,7 @@ it.skipIf(!existsSync(`${folder}/seed/pages`))('reads every saved page as the ea
     expect([name, data.gamesAdded]).toEqual([name, competition.games.length]);
   }
   const league = (await call('GET', '/league')).data as League;
-  const playerName = new Map(league.players.map(({ id, firstName, lastName }) => [id, `${firstName} ${lastName}`]));
+  const playerName = new Map(((await helper('GET', '/edit/players')).data as PrivatePlayer[]).map(({ id, firstName, lastName }) => [id, `${firstName} ${lastName}`]));
   for (const [i, { games }] of order.entries()) {
     const mine = league.matches
       .filter(({ competition }) => competition === i + 1)
