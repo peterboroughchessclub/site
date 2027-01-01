@@ -5,30 +5,25 @@ on:
       - main
 permissions:
   contents: write
+# Two pushes shortly after each other are published one by one.
+concurrency: publish
 jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
-      - uses: actions/setup-python@v4
-        with:
-          python-version: 3.x
-      - run: echo "cache_id=$(date --utc '+%V')" >> $GITHUB_ENV
-      - uses: actions/cache@v3
-        with:
-          key: mkdocs-material-${{ env.cache_id }}
-          path: .cache
-          restore-keys: |
-            mkdocs-material-
-      # The app has a folder of its own. Its finished build is put into the website here, because
-      # publishing replaces everything that is online. If this fails, the old website stays as it is.
+      - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 26
           cache: npm
-          cache-dependency-path: Chess_score_sheet_eater/package-lock.json
-      - run: npm ci && npm run build -- --outDir ../docs/Chess_score_sheet_eater --emptyOutDir
+          cache-dependency-path: |
+            Chess_score_sheet_eater/package-lock.json
+            Club_site/package-lock.json
+      # Publishing replaces everything that is online. If a step fails, the website stays as it is.
+      - run: npm ci && npm run build
         working-directory: Chess_score_sheet_eater
-      - run: pip install mkdocs-material mkdocs-pdf mkdocs-macros-plugin
-      - run: mkdocs build
-      - run: mkdocs gh-deploy --force
+      # Puts the score sheet reader into the website as well.
+      - run: npm ci && npm test && npm run build && test -f dist/Chess_score_sheet_eater/index.html
+        working-directory: Club_site
+      # To the branch gh-pages, which GitHub shows. The same tool as MkDocs used for the earlier website.
+      - run: pipx run ghp-import --no-jekyll --push --force --message "Website of $GITHUB_SHA" Club_site/dist

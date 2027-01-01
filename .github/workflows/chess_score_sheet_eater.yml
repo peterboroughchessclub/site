@@ -1,4 +1,4 @@
-name: Chess_score_sheet_eater tests
+name: Chess Score Sheet Reader tests
 # Only for changes to the app, so that writing news for the website never waits for it.
 on:
   push:

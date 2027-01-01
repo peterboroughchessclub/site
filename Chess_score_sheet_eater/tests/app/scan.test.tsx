@@ -147,7 +147,7 @@ describe('scan screen', () => {
       </MemoryRouter>,
     );
     const user = userEvent.setup();
-    await user.upload(await screen.findByLabelText('Scoresheet photo'), photo());
+    await user.upload(await screen.findByLabelText('Score sheet photo'), photo());
     return user;
   }
 
@@ -229,7 +229,7 @@ describe('scan screen', () => {
         ? opened(request.id, reading({ detected: false }))
         : { id: request.id, type: 'adjusted', reading: reading() };
     const user = await scan();
-    expect(await screen.findByRole('alert')).toHaveTextContent('No scoresheet grid was found');
+    expect(await screen.findByRole('alert')).toHaveTextContent('No score sheet grid was found');
     expect(findGame).not.toHaveBeenCalled();
 
     screen.getByRole('button', { name: /^Top left corner/ }).focus();
@@ -402,7 +402,7 @@ describe('scan screen', () => {
 
       await user.click(screen.getByRole('link', { name: 'Scan' }));
       await user.click(await screen.findByRole('button', { name: 'New scan' }));
-      await user.upload(await screen.findByLabelText('Scoresheet photo'), photo('b.jpg'));
+      await user.upload(await screen.findByLabelText('Score sheet photo'), photo('b.jpg'));
       await vi.waitFor(() => expect(readNames).toHaveBeenCalledTimes(2));
       // Bob was only a guess.
       expect(vi.mocked(readNames).mock.lastCall?.[0].known).toEqual(['Carla']);
@@ -463,7 +463,7 @@ describe('scan screen', () => {
       await go(user, 'Board');
       expect(screen.queryByRole('button', { name: /^e4/ })).not.toBeInTheDocument();
       await go(user, 'Scan');
-      await user.upload(await screen.findByLabelText('Scoresheet photo'), photo('b.jpg'));
+      await user.upload(await screen.findByLabelText('Score sheet photo'), photo('b.jpg'));
       await screen.findByRole('button', { name: 'Nf3 is right' });
       const games = await store.games();
       expect(games).toHaveLength(2);
@@ -554,7 +554,7 @@ describe('scan screen', () => {
     const user = await scan(store);
     await user.click(await screen.findByRole('button', { name: 'New scan' }));
     await user.click(screen.getByRole('button', { name: 'Remove them' }));
-    expect(await screen.findByLabelText('Scoresheet photo')).toBeInTheDocument();
+    expect(await screen.findByLabelText('Score sheet photo')).toBeInTheDocument();
     expect(await store.games()).toEqual([]);
   });
 
@@ -574,7 +574,7 @@ describe('scan screen', () => {
         ? opened(request.id, reading({ detected: false }))
         : { id: request.id, type: 'adjusted', reading: reading() };
     const user = await scan();
-    expect(await screen.findByRole('alert')).toHaveTextContent('No scoresheet grid was found');
+    expect(await screen.findByRole('alert')).toHaveTextContent('No score sheet grid was found');
 
     await user.click(screen.getByRole('button', { name: '21–40' }));
     screen.getByRole('button', { name: /^Top left corner/ }).focus();

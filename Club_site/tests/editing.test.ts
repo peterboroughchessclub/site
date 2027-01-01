@@ -146,8 +146,10 @@ describe('news and templates', () => {
     expect((await call('GET', '/news')).data).toEqual([]);
     expect((await call('GET', '/news/cup')).status).toBe(404);
     expect((await helper('GET', '/edit/news')).data).toHaveLength(1);
-    await helper('PUT', '/edit/news/1', { isPublished: true });
-    expect((await call('GET', '/news')).data).toMatchObject([{ slug: 'cup' }]);
+    await helper('PUT', '/edit/news/1', { isPublished: true, importantUntil: '2027-01-14' });
+    expect((await call('GET', '/news')).data).toMatchObject([{ slug: 'cup', importantUntil: '2027-01-14', hasText: 1 }]);
+    await helper('PUT', '/edit/news/1', { importantUntil: '' });
+    expect((await call('GET', '/news')).data).toMatchObject([{ importantUntil: null }]);
     expect((await call('GET', '/news/cup')).data.body).toBe('# Hi');
   });
 

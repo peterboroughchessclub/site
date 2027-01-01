@@ -1,24 +1,22 @@
 import { useLayoutEffect, useRef } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router';
+import { CLUB_MENU } from '../../../Chess_score_sheet_eater/src/app/club-menu';
 import { useSession } from './session';
 
 interface Section {
   label: string;
-  /** Drawn as in the score sheet reader. */
   icon: string;
   pages: [to: string, label: string][];
 }
 
 const SECTIONS: Section[] = [
   {
-    label: 'Club',
-    icon: 'M3 11l9-8 9 8M5 9.5V21h14V9.5M10 21v-6h4v6',
+    ...CLUB_MENU.club,
     pages: [['/', 'Info & contact'], ['/club/history/', 'History'], ['/club/trophies/', 'Trophies'], ['/club/tuition/', 'Tuition'], ['/club/gallery/', 'Gallery']],
   },
-  { label: 'News', icon: 'M4 5h13v14H6a2 2 0 0 1-2-2zM17 9h3v8a2 2 0 0 1-2 2M7 9h7M7 12h7M7 15h4', pages: [['/news/', 'News']] },
+  { ...CLUB_MENU.news, pages: [['/news/', 'News']] },
   {
-    label: 'League',
-    icon: 'M7 4h10v5a5 5 0 0 1-10 0zM7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3M12 14v4M8 20h8',
+    ...CLUB_MENU.league,
     pages: [['/overview/', 'Overview'], ['/competitions/', 'Competitions'], ['/players/', 'Players'], ['/matches/', 'Matches']],
   },
 ];
@@ -29,7 +27,6 @@ const MANAGE: Section = {
   pages: [['/manage/', 'Manage'], ['/manage/news/', 'News'], ['/manage/polls/', 'Polls'], ['/manage/pairing/', 'Pairing']],
 };
 const ACCOUNTS: [string, string] = ['/manage/accounts/', 'Accounts'];
-const READER = { label: 'Score sheets', icon: 'M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M8 9h8M8 12h8M8 15h5' };
 
 /** The first page of a section may have the others below it. */
 const isExact = (to: string) => to === '/' || to === '/manage/';
@@ -62,8 +59,9 @@ export function Layout() {
             </Link>
           ))}
           {/* Another app, so not a link within this one. */}
-          <a href="/Chess_score_sheet_eater/"><Icon path={READER.icon} />{READER.label}</a>
+          <a href={CLUB_MENU.reader.address}><Icon path={CLUB_MENU.reader.icon} />{CLUB_MENU.reader.label}</a>
         </nav>
+        <Link className="button account" to="/manage/">{session ? session.user.name : 'Sign in'}</Link>
       </header>
       {here && here.pages.length > 1 && (
         <nav className="subtabs" aria-label={here.label}>
@@ -80,10 +78,10 @@ export function Layout() {
         <Outlet />
       </main>
       <footer>
+        <p className="brand">Peterborough Chess Club</p>
         <p>
-          Peterborough Chess Club, founded 1893. Ratings from the <a href="https://www.englishchess.org.uk/">English Chess Federation</a>.{' '}
+          Founded 1893. Ratings from the <a href="https://www.englishchess.org.uk/">English Chess Federation</a>.{' '}
           <a href="https://www.facebook.com/peterboroughchessclub/">Facebook</a>
-          {!session && <> · <Link to="/manage/">Sign in</Link></>}
         </p>
       </footer>
     </div>

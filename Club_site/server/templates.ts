@@ -45,7 +45,7 @@ export async function deleteTemplate(env: Env, kind: TemplateKind, row: number):
   if (!meta.changes) throw notFound();
 }
 
-function readWeights(type: PairingType, given: unknown): string {
+export function readWeights(type: PairingType, given: unknown): string {
   const usual = USUAL_WEIGHTS[type];
   const { never, once, often } = (given ?? usual) as Weights;
   const weight = whole(-1_000_000, 1_000_000);

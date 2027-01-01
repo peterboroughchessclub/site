@@ -37,12 +37,30 @@ In this folder. Wrangler is Cloudflare's own tool.
 
 ## Putting it online
 
-Not done yet. It needs the club's Cloudflare account, and the owner's yes.
+Online since 1 January 2027 at https://club.peterboroughchess.workers.dev, still without data or accounts. The id of
+the database is in `wrangler.jsonc`.
 
-1. `npx wrangler@4 d1 create club`, and put the id it prints in `wrangler.jsonc`.
-2. `npx wrangler@4 d1 migrations apply club --remote`
-3. `npx wrangler@4 deploy`
-4. The owner runs `node scripts/add-admin.ts --remote` and types a password.
-5. Import the data of the Django site. Still to be written; it needs an export from there.
+- After a change: `npx wrangler@4 deploy`. After a new file in `migrations`, first
+  `npx wrangler@4 d1 migrations apply club --remote`.
+- The first administrator: the owner runs `node scripts/add-admin.ts --remote` in `Club_site` and types a password.
 
-Still unknown until then: whether the ECF website answers Cloudflare's computers as it answers this one.
+## The data of the Django site
+
+On that site: `python manage.py dumpdata club --indent 1 -o club-export.json`. The file has emails and phone numbers in
+it, so it never goes into this repository. Then, in `Club_site`:
+
+    node scripts/import-django.ts <file>             # only says what is in it, and what is wrong
+    node scripts/import-django.ts <file> --local     # into the database on this computer
+    node scripts/import-django.ts <file> --remote    # into the real one
+
+- **It loads everything or nothing.** Each row must pass the rules for what people type, so all can be edited later.
+- **It replaces, it does not merge.** So it can be run again with a newer file until the switch. With data there
+  already it asks for `--replace`, and first saves a copy in `Club_site/local`, which Git ignores. Accounts stay.
+  After the switch it would undo everything entered on the new site.
+- Anything that it does not know, such as a field added to the Django site later, is named and not silently lost.
+- Not taken over: accounts of the Django site, and which phone sent which vote.
+- To undo it: `npx wrangler@4 d1 execute club --remote --file <that copy>` in this folder (or `--local`). Without a copy,
+  Cloudflare can go back by itself: `npx wrangler@4 d1 time-travel restore club --timestamp=<time before it>`.
+
+The ECF website answers Cloudflare's computers: a timed run asked for an event that does not exist, and got a normal
+answer instead of a refusal. Reading real results online has not been tried yet.

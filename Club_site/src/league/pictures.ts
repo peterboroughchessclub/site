@@ -74,14 +74,15 @@ export function drawStandings(competition: Competition, { rounds, rows }: CrossT
       ]),
     ],
     legend: LEGEND,
-    note: 'PERF is the rating that would fit the results, shown after 4 games against rated opponents. BYES are the points without a league game.',
+    note: 'PERF is the rating that would fit the results, shown after 4 games against rated opponents. BYES are the points without a league game. Two letters such as WL are two games in one round.',
   });
 }
 
-function codeBox(cell: Cell): Box {
-  if (cell.type === 'empty') return { text: '' };
-  const text = cell.type === 'special' ? cell.kind : { win: 'W', draw: 'D', loss: 'L' }[cell.outcome];
-  const [fill, ink = INK] = CODES[text] ?? [];
+function codeBox(cells: Cell[]): Box {
+  const codes = cells.map((cell) => (cell.type === 'special' ? cell.kind : { win: 'W', draw: 'D', loss: 'L' }[cell.outcome]));
+  const text = codes.join('');
+  // Two games in one evening get a colour only if they ended the same way.
+  const [fill, ink = INK] = (new Set(codes).size === 1 && CODES[codes[0] ?? '']) || [];
   return { text, fill, ink, font: BOLD };
 }
 

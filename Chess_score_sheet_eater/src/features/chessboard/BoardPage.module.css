@@ -1,6 +1,6 @@
 .page {
   /* The board is as large as fits, limited by width or by window height. */
-  --board-size: min(100%, 100dvh - 11rem);
+  --board-size: min(100%, 100dvh - 15rem);
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(18rem, 22rem);
   gap: 2rem;
@@ -74,7 +74,7 @@
 
 /* With the questions and the handwriting there is more than fits beside the board, so the board stays in sight. */
 .scanned {
-  --board-size: min(100%, 100dvh - 15rem);
+  --board-size: min(100%, 100dvh - 19rem);
   grid-template-columns: minmax(0, 1fr) minmax(20rem, 26rem);
   gap: 1.25rem 2rem;
 }
@@ -91,7 +91,8 @@
 
 .scanned .boardColumn {
   position: sticky;
-  top: 1rem;
+  /* Below the menu of the section, which stays in sight too. */
+  top: 4rem;
   align-self: start;
 }
 

@@ -91,9 +91,13 @@ export interface NewsItem {
   slug: string;
   publishedOn: string;
   summary: string;
+  /** The last day on which it stands out on the front page. */
+  importantUntil: string | null;
+  /** Whether there is more to read than the summary. */
+  hasText: Flag;
 }
 
-export interface NewsPost extends NewsItem {
+export interface NewsPost extends Omit<NewsItem, 'hasText'> {
   /** Markdown. */
   body: string;
   isPublished: Flag;

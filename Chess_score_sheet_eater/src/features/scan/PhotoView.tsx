@@ -170,7 +170,7 @@ function FitNotice({ reading }: { reading: SheetReading }) {
   if (!reading.detected) {
     return (
       <Notice tone="error">
-        No scoresheet grid was found. Set the number of blocks and rows below, then drag the corners of each
+        No score sheet grid was found. Set the number of blocks and rows below, then drag the corners of each
         block around its moves. If that is too much work, you can still send us the sheet as it is.
       </Notice>
     );

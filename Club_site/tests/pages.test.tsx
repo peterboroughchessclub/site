@@ -4,7 +4,8 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Competition, League, Match, NewsPost, Player, PollView, Ratings } from '../src/core/types';
+import { addDays, today } from '../src/core/days';
+import type { Competition, League, Match, NewsItem, NewsPost, Player, PollView, Ratings } from '../src/core/types';
 
 const player = (id: number, firstName: string, lastName: string, more: Partial<Player> = {}): Player => ({
   id, firstName, lastName, ecfCode: null, isActive: 1, memberClass: '', memberExpires: null, recordStatus: '', ...more,
@@ -32,10 +33,11 @@ const LEAGUE: League = {
 };
 const RATINGS: Ratings = { 1: { STANDARD: [['2026-09-01', 1500, 'K'], ['2026-12-01', 1520, 'K']] }, 2: { STANDARD: [['2026-12-01', 1700, 'K']] } };
 const POST: NewsPost = {
-  id: 1, title: 'A simul', slug: 'simul', publishedOn: '2026-12-10', summary: 'Twenty boards', isPublished: 1,
+  id: 1, title: 'A simul', slug: 'simul', publishedOn: '2026-12-10', summary: 'Twenty boards', isPublished: 1, importantUntil: null,
   body: '**Well** played<script>window.bad = 1</script><img src="x" onerror="window.bad = 1">\n\n[x](javascript:alert(1))\n\n<iframe src="https://lichess.org/embed/game/a"></iframe>\n\n<iframe src="https://example.com/"></iframe>',
 };
 let poll: PollView;
+let news: NewsItem[];
 let isOffline: boolean;
 const sent: { path: string; method: string; body: unknown; headers: Record<string, string> }[] = [];
 
@@ -46,6 +48,7 @@ beforeEach(() => {
   localStorage.clear();
   sent.length = 0;
   isOffline = false;
+  news = [{ ...POST, hasText: 1 }];
   poll = { title: 'Thursday?', isOpen: 1, options: ['Yes', 'No'], votes: [{ id: 5, name: 'Zoe', choice: 1 }], mine: [] };
   vi.stubGlobal('fetch', (url: string, { method, body, headers = {} }: { method: string; body?: string; headers?: Record<string, string> }) => {
     if (isOffline) return Promise.reject(new TypeError('offline'));
@@ -56,7 +59,7 @@ beforeEach(() => {
       const id = vote === undefined ? (poll.mine[0] ?? 6) : (vote ?? 7);
       poll = { ...poll, votes: [...poll.votes.filter((one) => one.id !== id), { id, name, choice }], mine: [...new Set([...poll.mine, id])] };
     }
-    const answers: Record<string, unknown> = { '/league': LEAGUE, '/ratings': RATINGS, '/news': [POST], '/news/simul': POST, '/vote/key': poll };
+    const answers: Record<string, unknown> = { '/league': LEAGUE, '/ratings': RATINGS, '/news': news, '/news/simul': POST, '/vote/key': poll };
     return Promise.resolve(path in answers ? Response.json(answers[path]) : Response.json({ message: 'That does not exist (any more).' }, { status: 404 }));
   });
 });
@@ -80,6 +83,19 @@ describe('the club pages', () => {
     expect(main().textContent).toContain('77 Broadway');
     expect(await screen.findByRole('link', { name: 'A simul' })).toBeTruthy();
     expect(document.title).toBe('Peterborough Chess Club');
+  });
+
+  it('show important news until its last day, and no longer', async () => {
+    const day = today();
+    news = [
+      { ...POST, id: 2, title: 'Christmas break', summary: 'Back on 14 January', importantUntil: day, hasText: 0 },
+      { ...POST, id: 3, title: 'Old notice', importantUntil: addDays(day, -1), hasText: 1 },
+      { ...POST, id: 4, title: 'New venue', slug: 'venue', importantUntil: addDays(day, 1), hasText: 1 },
+    ];
+    await open('/');
+    const notices = await screen.findAllByRole('region', { name: 'Important' });
+    expect(notices.map((one) => one.textContent)).toEqual(['ImportantChristmas breakBack on 14 January', 'ImportantNew venueTwenty boardsRead more about New venue']);
+    expect(screen.getByRole('link', { name: 'Read more about New venue' }).getAttribute('href')).toBe('/news/venue/');
   });
 
   it('only point to pictures, papers and pages that exist', async () => {

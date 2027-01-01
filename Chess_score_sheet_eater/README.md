@@ -1,4 +1,7 @@
-# Chess_score_sheet_eater
+# Chess Score Sheet Reader
+
+Its folder and address still have its first name, `Chess_score_sheet_eater`, so that links, installed copies and saved
+games keep working.
 
 A separate project that lives in the repository of the Peterborough Chess Club website. Everything of the app is in
 this folder, and nothing of the website is. They meet in three places only:
@@ -7,7 +10,7 @@ this folder, and nothing of the website is. They meet in three places only:
 | --- | --- |
 | `.github/workflows/ci.yml` | Builds the app into the website, at `/Chess_score_sheet_eater/`, each time the website is published |
 | `.github/workflows/chess_score_sheet_eater.yml` | Runs the app's tests when something in this folder changes |
-| `mkdocs.yml` | One line in the menu |
+| `Club_site` | Uses `global.css`, `frame.css` and `club-menu.ts` of this app, and puts the finished app into the website |
 
 **Every push to `main` publishes the website and the app.** Work on a branch until you want that.
 

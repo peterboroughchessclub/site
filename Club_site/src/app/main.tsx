@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot, hydrateRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router';
 import '../../../Chess_score_sheet_eater/src/app/global.css';
+import '../../../Chess_score_sheet_eater/src/app/frame.css';
 import { App } from './App';
 import './site.css';
 

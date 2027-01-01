@@ -1,4 +1,4 @@
-# Chess_score_sheet_eater
+# Chess Score Sheet Reader (folder `Chess_score_sheet_eater`)
 
 Read [README.md](README.md) first. What matters most:
 

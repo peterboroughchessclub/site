@@ -3,8 +3,9 @@
   "name": "club",
   "main": "worker.ts",
   "compatibility_date": "2026-12-01",
-  // The id is filled in when the database is created.
-  "d1_databases": [{ "binding": "DB", "database_name": "club", "database_id": "local", "migrations_dir": "migrations" }],
+  // The id is no secret: only the club's Cloudflare account can use it.
+  // "local" is the one on this computer.
+  "d1_databases": [{ "binding": "DB", "database_name": "club", "database_id": "8b927ebf-10af-42c2-9db7-bc94a215c77c", "preview_database_id": "local", "migrations_dir": "migrations" }],
   // From one address, in 60 seconds.
   "ratelimits": [
     { "name": "SIGN_INS", "namespace_id": "1002", "simple": { "limit": 10, "period": 60 } },

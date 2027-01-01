@@ -83,7 +83,7 @@ export function ScanWorkspace() {
     return (
       <div className={styles.page}>
         <Intro>
-          <PhotoButtons label="Scoresheet photo" variant="primary" disabled={false} onPhoto={begin} />
+          <PhotoButtons label="Score sheet photo" variant="primary" disabled={false} onPhoto={begin} />
         </Intro>
         <ScanSteps
           begun={false}
@@ -128,7 +128,7 @@ function Intro({ children }: { children: ReactNode }) {
   return (
     <div className={styles.intro}>
       <div>
-        <h1>Scan a scoresheet</h1>
+        <h1>Scan a score sheet</h1>
         <p className={styles.hint}>Photos stay on this device unless you choose to share them.</p>
       </div>
       {children}
@@ -408,7 +408,7 @@ function Scan({ gameId, saved, first, onPhoto, onSave, onNew, onDiscard }: ScanP
           // A game on the board is saved, so there is nothing to lose.
           <Button onClick={() => (delivered ? onNew() : setLeaving(true))}>New scan</Button>
         ) : (
-          <PhotoButtons label="Scoresheet photo" variant="primary" disabled={busy} onPhoto={onPhoto} />
+          <PhotoButtons label="Score sheet photo" variant="primary" disabled={busy} onPhoto={onPhoto} />
         )}
       </Intro>
       {steps}

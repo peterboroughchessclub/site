@@ -46,7 +46,7 @@ async function route(request: Request, env: Env, fetchPage: Fetch, now: Date): P
     if (area === 'ratings') return { json: await readyAnswer(env, 'ratings', () => readRatings(env)) };
     if (area === 'news') {
       const { results } = await env.DB.prepare(
-        'SELECT id, title, slug, publishedOn, summary FROM news WHERE isPublished = 1 ORDER BY publishedOn DESC, id DESC',
+        "SELECT id, title, slug, publishedOn, summary, importantUntil, body <> '' AS hasText FROM news WHERE isPublished = 1 ORDER BY publishedOn DESC, id DESC",
       ).all();
       return { value: results };
     }

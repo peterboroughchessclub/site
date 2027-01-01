@@ -1,0 +1,46 @@
+/*
+ * The frame around every page of the website and every screen of this app: the black bar with the club's menu, the menu
+ * of the section, and the foot. Club_site loads this file too, so a visitor does not notice where one app ends.
+ */
+.shell { min-height: 100dvh; display: flex; flex-direction: column; }
+
+.masthead { display: flex; align-items: center; gap: 2rem; min-height: 4rem; padding: 0 1.5rem; background: #000; }
+.brand { color: #fff; font-weight: 700; font-size: 1.125rem; letter-spacing: -0.02em; text-decoration: none; white-space: nowrap; }
+:is(.masthead, .subtabs, footer) :focus-visible { outline-color: var(--accent); }
+
+.tabs { display: flex; gap: 0.25rem; }
+.tabs a { display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.875rem; border-radius: 99px; color: #c9c9c4; font-weight: 500; text-decoration: none; white-space: nowrap; }
+.tabs a:hover { color: #fff; }
+.tabs a[aria-current] { background: #2b2b29; color: #fff; }
+
+/* Stays in sight, because on a long page it is the way to the pages next to it. */
+.subtabs { position: sticky; top: 0; z-index: 5; background: #000; border-top: 1px solid #2b2b29; }
+.subtabs div { display: flex; gap: 1.75rem; max-width: 76rem; margin: 0 auto; padding: 0 1.5rem; overflow-x: auto; scrollbar-width: none; }
+.subtabs a { padding: 0.75rem 0; border-bottom: 3px solid transparent; color: #b3b3ad; font-size: 0.9375rem; text-decoration: none; white-space: nowrap; }
+.subtabs a:hover { color: #fff; }
+.subtabs a[aria-current] { border-color: var(--accent); color: #fff; font-weight: 600; }
+
+footer { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.5rem 2rem; padding: 2.5rem max(1.5rem, (100% - 73rem) / 2); background: #000; color: #b3b3ad; font-size: 0.9375rem; }
+footer a { color: #fff; }
+
+/* On phones the main menu is at the bottom, within reach of a thumb. */
+@media (max-width: 44rem) {
+  .masthead { min-height: 3.5rem; padding: 0 1rem; }
+  .tabs { position: fixed; inset: auto 0 0; z-index: 10; gap: 0; background: var(--surface); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom, 0px); }
+  .tabs a { flex: 1; flex-direction: column; gap: 0.125rem; padding: 0.5rem 0; border-radius: 0; color: var(--text-muted); font-size: 0.75rem; white-space: nowrap; }
+  .tabs a:hover, .tabs a[aria-current] { background: none; color: var(--text); }
+  .tabs a[aria-current] { box-shadow: inset 0 3px var(--accent); font-weight: 700; }
+  .subtabs div { gap: 1.25rem; padding-inline: 1rem; }
+  footer { padding: 2rem 1rem calc(6rem + env(safe-area-inset-bottom, 0px)); }
+}
+
+/* --- Wide windows: words say enough there, so the icons are for phones --- */
+
+@media (min-width: 44.01rem) {
+  .tabs svg { display: none; }
+}
+@media (min-width: 44.01rem) and (max-width: 56rem) {
+  .masthead { gap: 0.75rem; }
+  .tabs { gap: 0; }
+  .tabs a { padding-inline: 0.5rem; }
+}

@@ -1,11 +1,11 @@
-import { useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { Page, Waiting } from '../app/Page';
 import { isDay, lastMonths, showDay } from '../core/days';
 import { isPlaying, lastLeagueGames, ratingChanges } from '../core/ratings';
 import { standings } from '../core/standings';
 import { usualOrder } from './CompetitionsPage';
 import { useLeague, type LeagueData } from './data';
-import { CompetitionLink, PlayerLink, showPoints } from './names';
+import { CompetitionLink, PlayerLink, shortName, showPoints } from './names';
 import { PictureButton } from './PictureButton';
 import { drawRatingChanges } from './pictures';
 
@@ -21,8 +21,7 @@ export function OverviewPage() {
 function Overview({ data }: { data: LeagueData }) {
   const lastGames = lastLeagueGames(data);
   const active = data.players.filter((player) => isPlaying(player, lastGames.get(player.id), data.today));
-  const running = data.competitions.filter(({ isActive }) => isActive === 1).sort(usualOrder);
-  const leagues = running.filter(({ kind }) => kind === 'LEAGUE');
+  const running = data.competitions.filter(({ isActive }) => isActive === 1);
   return (
     <>
       <div className="stats">
@@ -32,32 +31,45 @@ function Overview({ data }: { data: LeagueData }) {
       <div className="two">
         <section>
           <h2>Leaderboards</h2>
-          {leagues.length === 0 && <p className="empty">No leagues are running.</p>}
-          {leagues.map((competition) => {
-            const leaders = standings(data, competition.id).slice(0, 3);
-            return (
-              <div key={competition.id} className="board">
-                <h3><CompetitionLink competition={competition} /></h3>
-                {leaders.length === 0 ? <p className="muted">Nobody has played yet.</p> : (
-                  <ol className="card plain-list">
-                    {leaders.map(({ player, wins, draws, losses, specialPoints, points }, i) => (
-                      <li key={player.id}>
-                        <span className={`place place-${String(i + 1)}`}>{i + 1}</span>
-                        <span><PlayerLink player={player} /><br />
-                          <span className="muted small">{wins} won, {draws} drawn, {losses} lost{specialPoints > 0 && `, ${showPoints(specialPoints)} without a game`}</span>
-                        </span>
-                        <strong>{showPoints(points)}</strong>
-                      </li>
-                    ))}
-                  </ol>
-                )}
-              </div>
-            );
-          })}
+          <Leaderboards data={data} />
         </section>
         <RatingChanges data={data} players={active} />
       </div>
     </>
+  );
+}
+
+/** The first three of every league that is running. */
+export function Leaderboards({ data }: { data: LeagueData }) {
+  const leagues = data.competitions.filter(({ isActive, kind }) => isActive === 1 && kind === 'LEAGUE').sort(usualOrder);
+  return (
+    <div className="boards">
+      {leagues.length === 0 && <p className="empty">No leagues are running.</p>}
+      {leagues.map((competition) => {
+        const leaders = standings(data, competition.id).slice(0, 3);
+        return (
+          <div key={competition.id} className="board">
+            <div className="page-head">
+              <h3><CompetitionLink competition={competition} /></h3>
+              <Link className="more" to={`/competitions/${String(competition.id)}/`}>Full table <span className="visually-hidden">of {shortName(competition)}</span></Link>
+            </div>
+            {leaders.length === 0 ? <p className="muted">Nobody has played yet.</p> : (
+              <ol className="card plain-list">
+                {leaders.map(({ player, wins, draws, losses, specialPoints, points }, i) => (
+                  <li key={player.id}>
+                    <span className={`place place-${String(i + 1)}`}>{i + 1}</span>
+                    <span><PlayerLink player={player} /><br />
+                      <span className="muted small">{wins} won, {draws} drawn, {losses} lost{specialPoints > 0 && `, ${showPoints(specialPoints)} without a game`}</span>
+                    </span>
+                    <strong>{showPoints(points)}</strong>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </div>
+        );
+      })}
+    </div>
   );
 }
 

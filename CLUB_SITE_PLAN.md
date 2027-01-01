@@ -28,7 +28,7 @@ one that already receives score sheets.
   fixture made by the Python.
 - Pairing search ported: 90 of 90 random cases (4 to 16 players) gave the same pairs as the Python.
 - The ECF page answers a plain script, and sends no CORS header.
-- NOT tested: whether the ECF site answers Cloudflare's computers. That shows when the service is first put online.
+- The ECF site answers the service on Cloudflare too. Reading real results there has not been tried yet.
 
 ## Risks
 
@@ -48,7 +48,8 @@ one that already receives score sheets.
    league agree with the live Django site.
 2. **Done:** the website, in the look of the reader, with the reader at its present address: the public pages, and
    signing in to edit players, competitions, results and news, make polls and pair a round.
-3. Put the service online, and see whether the ECF answers it.
-4. Import the live data, compare every table with the Django site, then switch.
+3. **Done:** the service is online, empty, and the ECF answers it.
+4. Import the live data, compare every table with the Django site, then switch. The import is written and was tested
+   with the league data of the zip; the live data needs an export from the Django site. See `Club_site/server/README.md`.
 
 `main` and the live website stay as they are until step 4.

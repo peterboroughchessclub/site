@@ -1,6 +1,6 @@
 .page {
   display: grid;
-  gap: 2rem;
+  gap: 2.5rem;
 }
 
 .intro {
@@ -9,6 +9,17 @@
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
+}
+
+.title {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.title p {
+  max-width: 36rem;
+  color: var(--text-muted);
+  font-size: 1.0625rem;
 }
 
 .actions {

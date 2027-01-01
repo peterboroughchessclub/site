@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router';
 import { App } from './app/App';
 import './app/global.css';
+import './app/frame.css';
 import { registerServiceWorker } from './services/offline';
 import { openStore } from './services/storage';
 

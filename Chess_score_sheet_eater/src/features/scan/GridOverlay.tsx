@@ -143,7 +143,7 @@ export function GridOverlay({ photo, form, blocks, startAdjusting, startShown, o
       )}
 
       <div ref={frame} className={styles.frame}>
-        <BlobImage blob={photo} alt="Scoresheet" />
+        <BlobImage blob={photo} alt="Score sheet" />
         {/* The drawing uses fractions of the photo, stretched to whatever size it is shown. */}
         <svg viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true">
           {(showGrid || adjusting) && blocks.map((block, index) =>

@@ -1,26 +1,31 @@
 /*
- * Design tokens. The palette comes from carbon-copy tournament scoresheets: pale
- * green paper, thin rules, and moves written in blue ink.
+ * The look of the whole website: black and white, with one warm accent, large headings and space. The club's pages
+ * (../../../Club_site) load this file too, so a colour changed here changes everywhere. The board is the exception:
+ * it has the colours of wood.
  */
 :root {
   color-scheme: light;
-  --paper: #edf2ed;
-  --surface: #fafcfa;
-  --text: #1b2429;
-  --text-muted: #55636a;
-  --line: #c8d5cd;
-  --ink: #23408e;
+  --paper: #ffffff;
+  --surface: #ffffff;
+  --soft: #f5f5f2;
+  --text: #111111;
+  --text-muted: #5e5e59;
+  --line: #e4e4df;
+  --field: #8f8f88;
+  --ink: #111111;
   --on-ink: #ffffff;
-  --ink-wash: #e0e6f5;
+  --ink-wash: #efefeb;
+  --accent: #f2b84b;
   --alert: #a32a1c;
   --alert-wash: #f8e4e0;
-  --square-light: #e6ece2;
-  --square-dark: #7f9f94;
+  --square-light: #f0e7d6;
+  --square-dark: #b3946c;
   --square-last: rgb(236 190 72 / 55%);
-  --square-selected: rgb(35 64 142 / 45%);
+  --square-selected: rgb(47 85 189 / 50%);
   --square-target: rgb(22 34 66 / 32%);
   --arrow: #2f55bd;
-  --radius: 6px;
+  --radius: 0.5rem;
+  --round: 1rem;
 
   font-family: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
   font-size: 16px;
@@ -30,18 +35,20 @@
 @media (prefers-color-scheme: dark) {
   :root {
     color-scheme: dark;
-    --paper: #131a1b;
-    --surface: #1b2425;
-    --text: #e3eae6;
-    --text-muted: #9aaaa6;
-    --line: #34413f;
-    --ink: #a5b9f7;
-    --on-ink: #111a33;
-    --ink-wash: #28345a;
+    --paper: #101010;
+    --surface: #101010;
+    --soft: #1c1c1b;
+    --text: #f4f4f1;
+    --text-muted: #a8a8a1;
+    --line: #30302e;
+    --field: #74746d;
+    --ink: #f4f4f1;
+    --on-ink: #111111;
+    --ink-wash: #292927;
     --alert: #f2a497;
     --alert-wash: #45231e;
-    --square-light: #c3cfc6;
-    --square-dark: #5c7c72;
+    --square-light: #d9cdb8;
+    --square-dark: #927650;
   }
 }
 
@@ -63,16 +70,34 @@ p {
   margin: 0;
 }
 
-h1 {
-  font-size: 1.5rem;
-  line-height: 1.25;
-  letter-spacing: -0.015em;
+h1,
+h2,
+h3 {
+  font-family: 'Segoe UI Variable Display', 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
   text-wrap: balance;
 }
 
+h1 {
+  font-size: clamp(2rem, 1.4rem + 2.4vw, 3rem);
+  line-height: 1.08;
+  letter-spacing: -0.03em;
+}
+
 h2 {
+  font-size: 1.5rem;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
+h3 {
+  margin: 0;
   font-size: 1.0625rem;
-  line-height: 1.35;
+}
+
+a {
+  color: var(--ink);
+  text-underline-offset: 0.2em;
+  text-decoration-thickness: 1px;
 }
 
 button,
@@ -89,7 +114,7 @@ textarea {
   width: 100%;
   padding: 0.5rem 0.625rem;
   background: var(--surface);
-  border: 1px solid var(--line);
+  border: 1px solid var(--field);
   border-radius: var(--radius);
 }
 

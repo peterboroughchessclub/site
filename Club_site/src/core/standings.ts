@@ -20,12 +20,12 @@ export type Outcome = 'win' | 'draw' | 'loss';
 
 export type Cell =
   | { type: 'game'; match: Match; isWhite: boolean; opponent: Player; opponentRank: number; outcome: Outcome }
-  | { type: 'special'; kind: SpecialKind; points: number }
-  | { type: 'empty' };
+  | { type: 'special'; kind: SpecialKind; points: number };
 
 export interface CrossTable {
   rounds: number[];
-  rows: (Standing & { rank: number; rating: number | null; performance: number | null; cells: Cell[] })[];
+  /** `cells` has a list for each round: empty, or one thing, or two games if someone played twice that evening. */
+  rows: (Standing & { rank: number; rating: number | null; performance: number | null; cells: Cell[][] })[];
 }
 
 /** Most points first, then fewest games, then most wins, then the name. */
@@ -75,11 +75,11 @@ export function crossTable(league: League, competition: Competition, ratings: Ra
   const ratingOf = new Map(table.map(({ player }) => [player.id, ratingOn(ratings, player.id, day, kind)]));
 
   const rounds = new Set<number>();
-  const cells = new Map<string, Cell>();
+  const cells = new Map<string, Cell[]>();
   const faced = new Map<number, { opponents: number[]; score: number }>();
   for (const { player, round, kind } of league.specials.filter((special) => special.competition === competition.id)) {
     rounds.add(round);
-    cells.set(`${String(player)}/${String(round)}`, { type: 'special', kind, points: SPECIAL_POINTS[kind] });
+    cells.set(`${String(player)}/${String(round)}`, [{ type: 'special', kind, points: SPECIAL_POINTS[kind] }]);
   }
   // After the specials, so that a real game wins over a bye left behind in the same round.
   for (const match of playedIn(league, competition.id)) {
@@ -90,7 +90,9 @@ export function crossTable(league: League, competition: Competition, ratings: Ra
       if (match.round && opponent) {
         rounds.add(match.round);
         const opponentRank = rankOf.get(other) ?? 0;
-        cells.set(`${String(me)}/${String(match.round)}`, { type: 'game', match, isWhite, opponent, opponentRank, outcome });
+        const key = `${String(me)}/${String(match.round)}`;
+        const games = cells.get(key)?.filter(({ type }) => type === 'game') ?? [];
+        cells.set(key, [...games, { type: 'game', match, isWhite, opponent, opponentRank, outcome }]);
       }
       const rating = ratingOf.get(other);
       if (!rating) continue;
@@ -111,7 +113,7 @@ export function crossTable(league: League, competition: Competition, ratings: Ra
         rank: i + 1,
         rating: ratingOf.get(standing.player.id) ?? null,
         performance: opponents.length >= FEWEST_FOR_PERFORMANCE ? performance(opponents, score) : null,
-        cells: order.map((round) => cells.get(`${String(standing.player.id)}/${String(round)}`) ?? { type: 'empty' }),
+        cells: order.map((round) => cells.get(`${String(standing.player.id)}/${String(round)}`) ?? []),
       };
     }),
   };

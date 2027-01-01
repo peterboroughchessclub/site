@@ -41,9 +41,17 @@ describe('standings', () => {
     expect(table.rounds).toEqual([1, 2, 3, 4]);
     const row = table.rows.find(({ player }) => player.id === 1);
     expect(row).toMatchObject({ rating: 1500, performance: null });
-    expect(row?.cells.map((cell) => (cell.type === 'game' ? cell.outcome : cell.type))).toEqual(['win', 'draw', 'loss', 'special']);
+    expect(row?.cells.map((cells) => cells.map((cell) => (cell.type === 'game' ? cell.outcome : cell.type)))).toEqual([['win'], ['draw'], ['loss'], ['special']]);
     list.matches.push(...games(1, [5, 1, 2, '0.5-0.5']));
     expect(crossTable(list, competition(1), ratings, '').rows.find(({ player }) => player.id === 1)?.performance).toBe(1600);
+  });
+
+  it('shows both games of someone who played twice in a round, and not a bye left behind', () => {
+    const list = league(3, games(1, [1, 1, 2, '1-0'], [1, 3, 1, '1-0'], [2, 1, 2, '1-0']), { specials: [special(1, 1, 'C')] });
+    const { rows } = crossTable(list, competition(1), {}, '2027-01-01');
+    const first = rows.find(({ player }) => player.id === 1)?.cells[0];
+    expect(first?.map((cell) => cell.type === 'game' && [cell.opponent.id, cell.outcome])).toEqual([[2, 'win'], [3, 'loss']]);
+    expect(rows.find(({ player }) => player.id === 3)?.cells.map(({ length }) => length)).toEqual([1, 0]);
   });
 });
 

@@ -18,8 +18,8 @@ export function NewsToEdit() {
           <table>
             <thead><tr><th>Date</th><th>Title</th><th /></tr></thead>
             <tbody>
-              {data.map(({ id, title, publishedOn, isPublished }) => (
-                <tr key={id}><td className="muted">{showDay(publishedOn)}</td><td><Link to={`/manage/news/${String(id)}/`}>{title}</Link></td><td>{isPublished === 0 && <span className="badge warn">Draft</span>}</td></tr>
+              {data.map(({ id, title, publishedOn, isPublished, importantUntil }) => (
+                <tr key={id}><td className="muted">{showDay(publishedOn)}</td><td><Link to={`/manage/news/${String(id)}/`}>{title}</Link></td><td>{isPublished === 0 && <span className="badge warn">Draft</span>}{isPublished === 1 && importantUntil && importantUntil >= today() && <span className="badge good">On the front page until {showDay(importantUntil)}</span>}</td></tr>
               ))}
             </tbody>
           </table>
@@ -33,6 +33,7 @@ const FIELDS: Field[] = [
   { name: 'title', label: 'Title', required: true, most: 200 },
   { name: 'publishedOn', label: 'Date', type: 'date', required: true },
   { name: 'summary', label: 'Summary', type: 'area', rows: 2, hint: 'One or two sentences for the list of news.' },
+  { name: 'importantUntil', label: 'Important until', type: 'date', hint: 'Shows the title and summary large on the front page, up to and including this day. Leave it empty for ordinary news.' },
   { name: 'body', label: 'Text', type: 'area', rows: 14, hint: 'An empty line starts a new paragraph. ## makes a heading, **two stars** make bold, - makes a list, and [words](address) makes a link. A board from lichess can be pasted as its embed code.' },
   { name: 'slug', label: 'Address', hint: 'What comes after /news/. Left empty, it is made from the title. If you change it later, old links stop working.' },
   { name: 'isPublished', label: 'Show it to everyone', type: 'check', hint: 'Without the tick it stays a draft.' },

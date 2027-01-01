@@ -1,15 +1,16 @@
 import { useLayoutEffect } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router';
-import { Icon, type IconName } from '../components/Icon';
+import { Drawing } from '../components/Icon';
+import { CLUB_MENU } from './club-menu';
 import { NewVersion } from './NewVersion';
 import styles from './AppLayout.module.css';
 
-const SCREENS: readonly { to: string; label: string; icon: IconName }[] = [
-  { to: '/', label: 'Games', icon: 'games' },
-  { to: '/scan', label: 'Scan', icon: 'scan' },
-  { to: '/board', label: 'Board', icon: 'board' },
-  { to: '/pgn', label: 'PGN', icon: 'file' },
-  { to: '/lab', label: 'Lab', icon: 'lab' },
+const SCREENS = [
+  { to: '/', label: 'Games' },
+  { to: '/scan', label: 'Scan' },
+  { to: '/board', label: 'Board' },
+  { to: '/pgn', label: 'PGN' },
+  { to: '/lab', label: 'Lab' },
 ];
 
 export function AppLayout() {
@@ -20,25 +21,33 @@ export function AppLayout() {
   }, [pathname]);
 
   return (
-    <div className={styles.shell}>
-      <header className={styles.header}>
-        <span className={styles.brand}>Chess Score Sheet Eater</span>
-        <nav className={styles.nav} aria-label="Main">
-          {SCREENS.map(({ to, label, icon }) => (
-            // NavLink sets aria-current="page" on the active link; the CSS uses that.
-            <NavLink key={to} to={to} end className={styles.link ?? ''}>
-              <Icon name={icon} />
+    <div className="shell">
+      <header className="masthead">
+        <a href="/" className="brand"><span aria-hidden="true">♟ </span>Peterborough Chess Club</a>
+        {/* The website around this app, so no links of its own router. */}
+        <nav className="tabs" aria-label="Club website">
+          {Object.values(CLUB_MENU).map(({ label, address, icon }) => (
+            <a key={label} href={address} aria-current={label === CLUB_MENU.reader.label ? 'true' : undefined}>
+              <Drawing path={icon} />
               {label}
-            </NavLink>
+            </a>
           ))}
         </nav>
-        {/* The website around this app, so not one of its own screens. */}
-        <a href="/" className={styles.club}>Chess club website</a>
       </header>
+      <nav className="subtabs" aria-label="Chess Score Sheet Reader">
+        <div>
+          {/* NavLink sets aria-current="page" on the active link; the CSS uses that. */}
+          {SCREENS.map(({ to, label }) => <NavLink key={to} to={to} end>{label}</NavLink>)}
+        </div>
+      </nav>
       <main className={styles.main}>
         <NewVersion />
         <Outlet />
       </main>
+      <footer>
+        <p className="brand">Chess Score Sheet Reader</p>
+        <p>Made for Peterborough Chess Club. <a href="/score-sheet-privacy/">Privacy</a></p>
+      </footer>
     </div>
   );
 }

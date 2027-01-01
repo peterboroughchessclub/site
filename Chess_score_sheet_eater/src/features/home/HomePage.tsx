@@ -52,7 +52,10 @@ export function HomePage() {
   return (
     <div className={styles.page}>
       <div className={styles.intro}>
-        <h1>Games</h1>
+        <div className={styles.title}>
+          <h1>Chess Score Sheet Reader</h1>
+          <p>Take a photo of a score sheet, and get a game to play through, analyse and share.</p>
+        </div>
         <div className={styles.actions}>
           <Button variant="primary" onClick={() => void navigate('/scan')}>
             Scan a sheet

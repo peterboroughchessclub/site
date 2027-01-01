@@ -18,8 +18,15 @@ http://localhost:5173, with the service running as `server/README.md` says.
 
 ## Decisions
 
-- **The look is that of the score sheet reader.** `main.tsx` loads the reader's own `global.css`, so a colour changed
-  there changes in both. The tables keep the result colours that members know.
+- **Black and white with one amber accent**, large headings and space, for the club's pages and the score sheet reader
+  alike. Colours, headings, the black bar and the menu are in the reader's `global.css`, `frame.css` and `club-menu.ts`,
+  which both load, so they cannot drift apart. `src/app/site.css` has only what the club's pages need besides. The
+  tables keep the result colours that members know.
+- **The picture on the front page is drawn by a program**, `art/silver-queen.html`: a queen after the club's own Silver
+  Queen trophy, in an old college library by candlelight. To draw it again, run `python art/serve.py`, open the address that the file
+  names, and turn the result into `public/content/img/silver-queen-library.webp` with `art/finish.py`.
+- **Important news is an ordinary news post with a last day** (`importantUntil`). Until then its title and summary stand
+  out on the front page; after that it goes away by itself, because nobody remembers to remove a Christmas notice.
 - **The reader stays an app of its own** at `/Chess_score_sheet_eater/`. It works offline and has large files that
   visitors of the league tables should not wait for.
 - **Fixed pages are finished files**, made by `scripts/finish.ts`: they show their text at once, also to search engines.

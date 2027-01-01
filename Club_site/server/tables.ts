@@ -65,6 +65,7 @@ export const TABLES = {
       title: text(200, { needed: true }),
       slug: matching(/^[a-z\d]+(-[a-z\d]+)*$/, 'small letters, digits and single hyphens only'),
       publishedOn: day,
+      importantUntil: optional(day),
       summary: text(1000),
       body: text(100_000),
       isPublished: flag,

@@ -1,9 +1,9 @@
 name: Club_site tests
 on:
   push:
-    paths: ["Club_site/**", "Chess_score_sheet_eater/src/app/global.css", "docs/score-sheet-privacy.md", ".github/workflows/club_site.yml"]
+    paths: ["Club_site/**", "Chess_score_sheet_eater/src/app/**", "docs/score-sheet-privacy.md", ".github/workflows/club_site.yml"]
   pull_request:
-    paths: ["Club_site/**", "Chess_score_sheet_eater/src/app/global.css", "docs/score-sheet-privacy.md", ".github/workflows/club_site.yml"]
+    paths: ["Club_site/**", "Chess_score_sheet_eater/src/app/**", "docs/score-sheet-privacy.md", ".github/workflows/club_site.yml"]
 permissions:
   contents: read
 jobs:

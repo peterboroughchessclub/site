@@ -3,7 +3,9 @@ import { Link } from 'react-router';
 import privacy from '../../../docs/score-sheet-privacy.md?raw';
 import { Page } from '../app/Page';
 import { newsSource, useSource } from '../app/service';
-import { NewsList } from '../news/NewsPages';
+import { useLeague } from '../league/data';
+import { Leaderboards } from '../league/OverviewPage';
+import { isImportant, NewsList, Notices } from '../news/NewsPages';
 import gallery from './gallery.html?raw';
 import history from './history.html?raw';
 import homeBottom from './home-bottom.html?raw';
@@ -18,21 +20,38 @@ function Text({ html, wide = false }: { html: string; wide?: boolean }) {
 
 export function Home() {
   const { data: news } = useSource(newsSource);
+  // What stands above is not repeated below.
+  const latest = news?.filter((post) => !isImportant(post)).slice(0, 3) ?? [];
+  const { data: league } = useLeague();
   return (
-    <Page
-      title="Peterborough Chess Club"
-      intro="Founded in 1893. We meet on Thursday evenings at the Broadway Club, Peterborough. Visitors are welcome, and you don’t need to be a member to come along."
-    >
-      <Text wide html={homeTop} />
-      {news && news.length > 0 && (
-        <section className="prose wide">
-          <h2>Latest news</h2>
-          <NewsList posts={news.slice(0, 3)} />
-          <p><Link to="/news/">All news</Link></p>
+    <>
+      <title>Peterborough Chess Club</title>
+      <div className="hero">
+        <div>
+          {news && <Notices posts={news} />}
+          <h1>Chess in Peterborough since 1893</h1>
+          <p>A friendly club for every level, from first games to rated league chess. We meet on Thursday evenings at the Broadway Club.</p>
+          <div className="actions">
+            <Link className="button accent" to="/overview/">League tables</Link>
+            <a className="button outline" href="#meet">When we meet</a>
+          </div>
+        </div>
+      </div>
+      <div dangerouslySetInnerHTML={{ __html: homeTop }} />
+      {league && (
+        <section>
+          <div className="page-head"><h2>Top of the league</h2><Link to="/overview/">Tables and ratings</Link></div>
+          <Leaderboards data={league} />
         </section>
       )}
-      <Text wide html={homeBottom} />
-    </Page>
+      {latest.length > 0 && (
+        <section>
+          <div className="page-head"><h2>Latest news</h2><Link to="/news/">All news</Link></div>
+          <NewsList posts={latest} />
+        </section>
+      )}
+      <div className="prose split" dangerouslySetInnerHTML={{ __html: homeBottom }} />
+    </>
   );
 }
 

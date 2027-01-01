@@ -48,10 +48,11 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 0.625rem;
-  padding: 0.75rem;
-  background: var(--surface);
-  border: 1px solid var(--ink);
-  border-radius: var(--radius);
+  padding: 1rem 1.25rem;
+  --button: var(--paper);
+  background: var(--soft);
+  border-radius: var(--round);
+  border-left: 0.375rem solid var(--accent);
 }
 
 .checkTitle {

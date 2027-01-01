@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import { Link, useParams } from 'react-router';
 import { NotFound, Page, Waiting } from '../app/Page';
 import { useSession } from '../app/session';
@@ -104,7 +105,7 @@ function Standings({ table: { rounds, rows } }: { table: CrossTable }) {
                 <td className="number"><strong>{showPoints(points)}</strong></td>
                 <td className="number">{played}</td>
                 <td className="number muted extra">{performance ?? '–'}</td>
-                {cells.map((cell, i) => <td key={rounds[i]} className="cell"><Result cell={cell} /></td>)}
+                {cells.map((cell, i) => <td key={rounds[i]} className="cell"><Results cells={cell} /></td>)}
               </tr>
             ))}
           </tbody>
@@ -124,8 +125,12 @@ function Standings({ table: { rounds, rows } }: { table: CrossTable }) {
   );
 }
 
+function Results({ cells }: { cells: Cell[] }) {
+  if (cells.length === 0) return <span className="muted" aria-label="nothing">·</span>;
+  return cells.map((cell, i) => <Fragment key={i}>{i > 0 && ' '}<Result cell={cell} /></Fragment>);
+}
+
 function Result({ cell }: { cell: Cell }) {
-  if (cell.type === 'empty') return <span className="muted" aria-label="nothing">·</span>;
   if (cell.type === 'special') {
     return <span className={`result ${cell.kind}`} title={`${SPECIALS[cell.kind]}, ${showPoints(cell.points)}`}>{cell.kind}</span>;
   }
