@@ -27,6 +27,8 @@ const fill = (title: string, html = '', path?: string) =>
   page.replace('<!--title-->', () => title).replace('<div id="root"><!--page-->', () => `<div id="root"${path ? ` data-page="${path}"` : ''}>${html}`);
 const pages = prerender();
 for (const { path, title, html } of pages) write(`${path}index.html`, fill(title, html, html && path));
+// It starts empty, because it shows something else to everyone.
+write('/manage/index.html', fill('<title>Manage · Peterborough Chess Club</title>'));
 // GitHub shows this for an address without a file, such as /players/12/. The app then draws the right page.
 write('/404.html', fill('<title>Peterborough Chess Club</title>'));
 

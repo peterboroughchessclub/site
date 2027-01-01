@@ -1,4 +1,6 @@
+import { Link } from 'react-router';
 import { Page, Waiting } from '../app/Page';
+import { useSession } from '../app/session';
 import { showDay } from '../core/days';
 import { byName, division, isPlaying, lastLeagueGames, membership, ratingOn } from '../core/ratings';
 import type { Player } from '../core/types';
@@ -8,8 +10,9 @@ import { EcfLink, fullName, PlayerLink } from './names';
 
 export function PlayersPage() {
   const { data, error, retry } = useLeague();
+  const session = useSession();
   return (
-    <Page title="Players" intro="A player is active after a league game in the last 12 months.">
+    <Page title="Players" intro="A player is active after a league game in the last 12 months." actions={session && <Link className="button" to="/manage/players/new/">New player</Link>}>
       {data ? <Players data={data} /> : <Waiting error={error} retry={retry} />}
     </Page>
   );

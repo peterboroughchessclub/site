@@ -6,6 +6,7 @@ The club's website in TypeScript, to replace the Django site and MkDocs. See `..
 - `src/app`: the frame, the menu, the connection to the service, and the styling.
 - `src/club`, `src/league`, `src/news`, `src/polls`: the pages. The texts of the club pages are plain `.html` files in
   `src/club`, so changing them needs no React. Pictures and papers are in `public/content`.
+- `src/manage`: the screens for people who signed in, at `/manage/`. Visitors do not download them.
 - `server`: the service on Cloudflare. See `server/README.md`.
 - `tests`: run on Node's own SQLite, with the same SQL as Cloudflare. `PCC=<Django folder> npm test` also compares with
   all pages saved there.
@@ -27,6 +28,13 @@ http://localhost:5173, with the service running as `server/README.md` says.
 - **The browser works out the tables** from one answer with the whole league. So there is one set of rules, and a changed
   result shows at once.
 - **The key of a poll comes after the `#`** of its link, `/vote/#…`. Browsers do not send that part to GitHub.
+- **Who may do what is decided by the service.** The website only hides buttons. The sign-in is kept in the browser's
+  storage and sent with each request, because the website and the service have different addresses, and browsers
+  increasingly refuse cookies between those.
+- **When a sign-in ends, the page stays as it is**, with a link to sign in again in another tab, so nothing typed is lost.
+- **Results are filled in by round**, not in the big table as on the Django site: that does not fit on a phone. Only
+  what changed is sent, so two people can work at the same time.
+- **One form for everything** (`src/manage/RecordForm.tsx`): a screen lists its fields, and the service checks them.
 - **News is cleaned before it is shown** (DOMPurify), because whoever signs in later keeps the key to the service in
   the same browser. Frames are shown only from the places listed in `src/news/markdown.ts`.
 - **Addresses of the earlier website** are forwarded; the list is in `scripts/finish.ts`.

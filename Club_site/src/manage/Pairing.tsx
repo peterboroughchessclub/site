@@ -1,0 +1,76 @@
+import { useState } from 'react';
+import { Link, useParams } from 'react-router';
+import { NotFound, Page, Waiting } from '../app/Page';
+import { useAnswer } from '../app/service';
+import { askAsEditor } from '../app/session';
+import { MOST_PLAYERS, proposeRound, USUAL_WEIGHTS, type PairingType, type Round } from '../core/pairing';
+import { participants } from '../core/standings';
+import type { Competition } from '../core/types';
+import { useLeague, type LeagueData } from '../league/data';
+import { CompetitionLink, fullName, PlayerLink, shortName } from '../league/names';
+import { toggled } from './Entrants';
+import { TYPES, type Templates } from './PairingTemplates';
+
+export function PairingPage() {
+  const id = Number(useParams().id);
+  const { data, error, retry } = useLeague();
+  const templates = useAnswer<Templates>(askAsEditor, '/edit/templates');
+  if (!data || !templates.data) return <Page title="Pairing"><Waiting error={error ?? templates.error} retry={() => { retry(); templates.retry(); }} /></Page>;
+  const competition = data.competitions.find((one) => one.id === id);
+  return competition ? <Pairing data={data} competition={competition} templates={templates.data.pairing} /> : <NotFound />;
+}
+
+function Pairing({ data, competition, templates }: { data: LeagueData; competition: Competition; templates: Templates['pairing'] }) {
+  const usual = (Object.keys(TYPES) as PairingType[]).map((type) => ({ key: type, name: TYPES[type], type, weights: USUAL_WEIGHTS[type] }));
+  const rules = [...usual, ...templates.map((template) => ({ ...template, key: String(template.id) }))];
+  const [ruleKey, setRuleKey] = useState<string>(usual[0]?.key ?? '');
+  const [here, setHere] = useState<Set<number>>(new Set());
+  const [round, setRound] = useState<Round | null>(null);
+  const rule = rules.find(({ key }) => key === ruleKey);
+  const players = participants(data, competition.id);
+  return (
+    <Page title={`Pair the next round: ${shortName(competition)}`} actions={<Link className="button" to={`/competitions/${String(competition.id)}/`}>Back to the table</Link>} intro={competition.previousSeason === null ? 'No season before this one is set, so meetings of last season do not count.' : <>Last season: <CompetitionLink competition={data.competition(competition.previousSeason)} /></>}>
+      <div className="filters">
+        <label>Rules <select value={ruleKey} onChange={(event) => { setRuleKey(event.target.value); setRound(null); }}>{rules.map(({ key, name }) => <option key={key} value={key}>{name}</option>)}</select></label>
+      </div>
+      <section>
+        <h2>Who is here? ({here.size})</h2>
+        {players.length === 0 && <p className="empty">Nobody takes part yet. <Link to={`/manage/competitions/${String(competition.id)}/entrants/`}>Choose the entrants</Link></p>}
+        <ul className="picks">
+          {players.map((player, i) => (
+            <li key={player.id}>
+              <label className="choice">
+                <input type="checkbox" checked={here.has(player.id)} onChange={() => { setHere((now) => toggled(now, player.id)); setRound(null); }} />
+                <span className="muted">{i + 1}</span> {fullName(player)}
+              </label>
+            </li>
+          ))}
+        </ul>
+        <div className="actions">
+          <button
+            type="button" className="button primary" disabled={!rule || here.size < 2 || here.size > MOST_PLAYERS}
+            onClick={() => { if (rule) setRound(proposeRound(data, competition, [...here], rule)); }}
+          >Suggest the round</button>
+          {here.size > MOST_PLAYERS && <span>At most {MOST_PLAYERS} players can be paired at once.</span>}
+        </div>
+      </section>
+      {round && (
+        <section>
+          <h2>Suggested round</h2>
+          <div className="table">
+            <table>
+              <thead><tr><th>Board</th><th>White</th><th>Black</th><th>Why</th></tr></thead>
+              <tbody>
+                {round.boards.map(({ white, black, reason }, i) => (
+                  <tr key={white.id}><td>{i + 1}</td><td><PlayerLink player={white} /></td><td><PlayerLink player={black} /></td><td className="muted small">{reason}</td></tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {round.bye && <p><strong>{fullName(round.bye)}</strong> has no opponent. Enter the bye with the results.</p>}
+          <p className="muted">This is only a suggestion, and nothing was saved. Write it down before you leave this page.</p>
+        </section>
+      )}
+    </Page>
+  );
+}

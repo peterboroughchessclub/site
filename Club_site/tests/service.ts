@@ -17,7 +17,7 @@ interface Prepared extends Statement {
 /** D1 is SQLite, and so is this: the same SQL runs, without Cloudflare. */
 export function database(): { db: Database; sql: DatabaseSync } {
   const sql = new DatabaseSync(':memory:');
-  sql.exec(readFileSync(new URL('../server/migrations/0001_start.sql', import.meta.url), 'utf8'));
+  sql.exec(readFileSync('server/migrations/0001_start.sql', 'utf8'));
   const prepare = (text: string, values: Value[] = []): Prepared => ({
     bind: (...bound) => prepare(text, bound),
     all: <Row>() => Promise.resolve({ results: sql.prepare(text).all(...values) as Row[] }),

@@ -1,4 +1,6 @@
+import { Link } from 'react-router';
 import { Page, Waiting } from '../app/Page';
+import { useSession } from '../app/session';
 import { showDay } from '../core/days';
 import type { Competition } from '../core/types';
 import { useLeague, type LeagueData } from './data';
@@ -7,8 +9,9 @@ import { CompetitionLink, KINDS, TIME_CONTROLS } from './names';
 
 export function CompetitionsPage() {
   const { data, error, retry } = useLeague();
+  const session = useSession();
   return (
-    <Page title="Competitions" intro="Leagues and tournaments run by the club.">
+    <Page title="Competitions" intro="Leagues and tournaments run by the club." actions={session && <Link className="button" to="/manage/competitions/new/">New competition</Link>}>
       {data ? <Competitions data={data} /> : <Waiting error={error} retry={retry} />}
     </Page>
   );

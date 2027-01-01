@@ -1,5 +1,6 @@
-import { useParams } from 'react-router';
+import { Link, useParams } from 'react-router';
 import { NotFound, Page, Waiting } from '../app/Page';
+import { useSession } from '../app/session';
 import { showDay } from '../core/days';
 import { ratingKind, ratingOn } from '../core/ratings';
 import type { Match } from '../core/types';
@@ -11,8 +12,9 @@ import { CompetitionLink, EcfLink, fullName, PlayerLink, showResult, withSeason 
 
 export function MatchesPage() {
   const { data, error, retry } = useLeague();
+  const session = useSession();
   return (
-    <Page title="Matches" intro="Every game in the club’s leagues and tournaments.">
+    <Page title="Matches" intro="Every game in the club’s leagues and tournaments." actions={session && <Link className="button" to="/manage/matches/new/">New match</Link>}>
       {data ? <Matches data={data} /> : <Waiting error={error} retry={retry} />}
     </Page>
   );
@@ -80,8 +82,9 @@ export function MatchPage() {
 function MatchDetails({ data, match }: { data: LeagueData; match: Match }) {
   const competition = data.competition(match.competition);
   const [white, black] = [data.player(match.white), data.player(match.black)];
+  const session = useSession();
   return (
-    <Page title={`${fullName(white)} v ${fullName(black)}`} intro={<CompetitionLink competition={competition} />}>
+    <Page actions={session && <Link className="button" to={`/manage/matches/${String(match.id)}/`}>Edit</Link>} title={`${fullName(white)} v ${fullName(black)}`} intro={<CompetitionLink competition={competition} />}>
       <div className="card score-card">
         {[white, black].map((player, i) => {
           const rating = ratingOn(data.ratings, player.id, match.playedOn, ratingKind(competition));

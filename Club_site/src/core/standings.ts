@@ -117,6 +117,14 @@ export function crossTable(league: League, competition: Competition, ratings: Ra
   };
 }
 
+/** The table from the top, then those whose first game is still to be played. */
+export function participants(league: League, competition: number): Player[] {
+  const inTable = standings(league, competition).map(({ player }) => player);
+  const waiting = new Set(league.matches.filter((match) => match.competition === competition).flatMap(({ white, black }) => [white, black]));
+  for (const { id } of inTable) waiting.delete(id);
+  return [...inTable, ...league.players.filter(({ id }) => waiting.has(id)).sort(byName)];
+}
+
 export function playedIn({ matches }: League, competition: number | null): Match[] {
   return matches.filter((match) => match.competition === competition && match.result !== 'UNPLAYED');
 }

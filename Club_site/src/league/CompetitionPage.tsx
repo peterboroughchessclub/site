@@ -1,6 +1,8 @@
-import { useParams } from 'react-router';
+import { Link, useParams } from 'react-router';
 import { NotFound, Page, Waiting } from '../app/Page';
-import { byName } from '../core/ratings';
+import { useSession } from '../app/session';
+import { layoutOf } from '../core/ecf';
+import { byName, membership } from '../core/ratings';
 import { crossTable, type Cell, type CrossTable } from '../core/standings';
 import { SPECIAL_POINTS, type Competition, type Match, type SpecialKind } from '../core/types';
 import { showPeriod } from './CompetitionsPage';
@@ -9,6 +11,7 @@ import { MatchTable } from './MatchTable';
 import { CompetitionLink, fullName, KINDS, PlayerLink, shortName, showPoints, TIME_CONTROLS } from './names';
 import { PictureButton } from './PictureButton';
 import { drawStandings } from './pictures';
+import { UpdateButton } from './UpdateButton';
 
 export function CompetitionPage() {
   const id = Number(useParams().id);
@@ -23,12 +26,29 @@ function CompetitionDetails({ data, competition }: { data: LeagueData; competiti
   const table = crossTable(data, competition, data.ratings, data.today);
   const matches = data.matches.filter((match) => match.competition === id).sort(newestFirst);
   const entrants = data.entrants.filter((entrant) => entrant.competition === id).map(({ player }) => data.player(player)).sort(byName);
+  const session = useSession();
+  const edit = `/manage/competitions/${String(id)}`;
+  const people = new Set(table.rows.map(({ player }) => player));
+  const lapsed = [...people].filter((player) => membership(player, data.today) === 'lapsed').sort(byName);
   return (
     <Page
       title={shortName(competition)}
       intro={<>{KINDS[kind]}, {TIME_CONTROLS[timeControl].toLowerCase()}{season && `, season ${season}`} <span className={isActive ? 'badge good' : 'badge'}>{isActive ? 'Running' : 'Finished'}</span></>}
       actions={table.rows.length > 0 && <PictureButton name={`${name} standings`} draw={() => drawStandings(competition, table)} />}
     >
+      {session && (
+        <nav className="card editing" aria-label="Edit this competition">
+          <Link className="button primary" to={`${edit}/results/`}>Results and dates</Link>
+          {kind === 'LEAGUE' && <Link className="button" to={`${edit}/pairing/`}>Pair the next round</Link>}
+          <Link className="button" to={`${edit}/entrants/`}>Entrants</Link>
+          <Link className="button" to={`${edit}/`}>Edit</Link>
+          {layoutOf(externalUrl) && <UpdateButton path={`/edit/competitions/${String(id)}/update`} />}
+        </nav>
+      )}
+      {/* Not for everyone: a public page should not point at people for this. */}
+      {session && isActive === 1 && lapsed.length > 0 && (
+        <p className="notice info"><span>ECF membership expired, so no rated games: {lapsed.map((player, i) => <span key={player.id}>{i > 0 && ', '}<PlayerLink player={player} /></span>)}.</span></p>
+      )}
       {table.rows.length > 0 ? <Standings table={table} /> : <p className="empty">Nobody has played or entered yet.</p>}
 
       <section>
@@ -56,7 +76,7 @@ function CompetitionDetails({ data, competition }: { data: LeagueData; competiti
 const newestFirst = (a: Match, b: Match) =>
   (b.playedOn ?? '').localeCompare(a.playedOn ?? '') || (b.round ?? 0) - (a.round ?? 0) || (a.board ?? 0) - (b.board ?? 0);
 
-const SPECIALS: Record<SpecialKind, string> = {
+export const SPECIALS: Record<SpecialKind, string> = {
   CW: 'club win', C: 'club match', R: 'requested bye', B: 'bye', W: 'win by the club’s decision', D: 'draw by the club’s decision', L: 'loss by the club’s decision',
 };
 const SIGNS = { win: '+', draw: '=', loss: '–' };

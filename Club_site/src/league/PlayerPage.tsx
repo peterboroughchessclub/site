@@ -1,5 +1,6 @@
-import { useParams } from 'react-router';
+import { Link, useParams } from 'react-router';
 import { NotFound, Page, Waiting } from '../app/Page';
+import { useSession } from '../app/session';
 import { showDay } from '../core/days';
 import { playerReport, type PlayedGame, type PlayerReport } from '../core/player-report';
 import { isPlaying, lastLeagueGames } from '../core/ratings';
@@ -32,8 +33,10 @@ function PlayerDetails({ data, player }: { data: LeagueData; player: Player }) {
   });
   const matches = report.matches.toSorted((a, b) => (b.playedOn ?? '').localeCompare(a.playedOn ?? '') || b.id - a.id);
   const outcomes = new Map(report.games.map(({ match, outcome }) => [match, outcome]));
+  const session = useSession();
   return (
     <Page
+      actions={session && <Link className="button" to={`/manage/players/${String(player.id)}/`}>Edit, email and phone</Link>}
       title={fullName(player)}
       intro={(
         <>

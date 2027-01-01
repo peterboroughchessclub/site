@@ -46,8 +46,8 @@ one that already receives score sheets.
 
 1. **Done:** the service and the club's rules, in `Club_site`. Runs on this computer only. Standings of every finished
    league agree with the live Django site.
-2. **Public pages done:** club pages, leagues, players, matches, news and voting, in the look of the reader, with the
-   reader at its present address. **Still to do:** signing in, editing results and news, making polls, and pairing.
+2. **Done:** the website, in the look of the reader, with the reader at its present address: the public pages, and
+   signing in to edit players, competitions, results and news, make polls and pair a round.
 3. Put the service online, and see whether the ECF answers it.
 4. Import the live data, compare every table with the Django site, then switch.
 

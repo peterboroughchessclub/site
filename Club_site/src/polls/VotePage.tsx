@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useLocation } from 'react-router';
 import { Page, Waiting } from '../app/Page';
-import { ask } from '../app/service';
+import { ask, messageOf } from '../app/service';
 import type { PollView } from '../core/types';
 import { deviceKey, rememberName, rememberedName } from './device';
 
@@ -20,7 +20,7 @@ function Poll({ token }: { token: string }) {
     let isHere = true;
     ask<PollView>(`/vote/${encodeURIComponent(token)}`, { headers: { 'Device-Key': deviceKey() } }).then(
       (found) => { if (isHere) setPoll(found); },
-      (problem: unknown) => { if (isHere) setError(problem instanceof Error ? problem.message : String(problem)); },
+      (problem: unknown) => { if (isHere) setError(messageOf(problem)); },
     );
     return () => { isHere = false; };
   }, [token, tries]);
@@ -102,7 +102,7 @@ function Fields({ poll, name: nameBefore, choice: choiceBefore, isForOther, send
       await send(name.trim(), choice);
       setState('sent');
     } catch (error) {
-      setState({ error: error instanceof Error ? error.message : String(error) });
+      setState({ error: messageOf(error) });
     }
   };
   return (
