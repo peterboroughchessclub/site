@@ -3,14 +3,12 @@ import { NotFound, Page, Waiting } from '../app/Page';
 import { useAnswer } from '../app/service';
 import { askAsEditor } from '../app/session';
 import { showDay } from '../core/days';
-import { upcoming } from '../core/team-matches';
+import { TEAM_MATCHES_PAGE, upcoming } from '../core/team-matches';
 import { useLeague } from '../league/data';
 import { TeamMatches } from '../league/TeamMatches';
 import { UpdateButton } from '../league/UpdateButton';
 import { erase, store } from './LeagueForms';
 import { RecordForm, valuesOf, type Field } from './RecordForm';
-
-const LMS = 'https://lms.englishchess.org.uk/lms/club/1725/fixtures';
 
 export function TeamMatchesToEdit() {
   const { data, error, retry } = useLeague();
@@ -23,7 +21,7 @@ export function TeamMatchesToEdit() {
     <Page title="Team matches" intro="The club’s teams against other clubs." actions={<Link className="button" to="/manage/team-matches/new/">New team match</Link>}>
       <section className="stack">
         <h2>From the ECF</h2>
-        <p>These come from <a href={LMS}>the club’s page on the ECF’s league website</a> every day by themselves.{last.data?.ecfTriedAt && ` Last asked on ${showDay(last.data.ecfTriedAt.slice(0, 10))}.`}</p>
+        <p>These come from <a href={TEAM_MATCHES_PAGE}>the club’s page on the ECF’s league website</a> every day by themselves.{last.data?.ecfTriedAt && ` Last asked on ${showDay(last.data.ecfTriedAt.slice(0, 10))}.`}</p>
         {last.data?.ecfProblem && <p className="notice error">The last update failed: {last.data.ecfProblem}</p>}
         <div className="actions"><UpdateButton path="/edit/teamMatches" method="PUT" onDone={last.retry} /></div>
         {official.length > 0 && <TeamMatches matches={official} />}

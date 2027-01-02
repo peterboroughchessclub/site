@@ -9,6 +9,9 @@ import type { TeamMatch } from './types';
 export const TEAM_MATCHES_URL = 'https://lms.englishchess.org.uk/lms/lmsrest/league/club';
 export const TEAM_MATCHES_BODY = JSON.stringify({ org: '1230', name: '9HAE' });
 
+/** The same for people. */
+export const TEAM_MATCHES_PAGE = 'https://lms.englishchess.org.uk/lms/club/1725/fixtures';
+
 /** What stands behind a team's name there: its division. As in Peterborough A 1, Ely 3N and Cambridge FKO. */
 const DIVISION = /\s+(\d[A-Z]?|F\d|FKO)$/;
 const COLUMNS = ['Home Team', 'Away Team', 'Date', 'Time', 'Event'];

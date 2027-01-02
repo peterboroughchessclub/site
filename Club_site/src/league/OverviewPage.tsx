@@ -2,11 +2,11 @@ import { useMemo } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { Page, Waiting } from '../app/Page';
 import { roundsSoFar } from '../core/club-night';
-import { isDay, lastMonths, showDay } from '../core/days';
+import { addDays, isDay, lastMonths, showDay } from '../core/days';
 import { fixtures } from '../core/fixtures';
 import { isPlaying, lastLeagueGames, ratingChanges } from '../core/ratings';
 import { standings } from '../core/standings';
-import { upcoming } from '../core/team-matches';
+import { TEAM_MATCHES_PAGE, upcoming } from '../core/team-matches';
 import { usualOrder } from './CompetitionsPage';
 import { useLeague, type LeagueData } from './data';
 import { Fixtures, SoFar } from './Fixtures';
@@ -34,7 +34,7 @@ function Overview({ data }: { data: LeagueData }) {
         <div className="stat"><strong>{active.length}</strong><span>Active players</span></div>
         <div className="stat"><strong>{running.length}</strong><span>Running competitions</span></div>
       </div>
-      <NextGames data={data} />
+      <NextGames data={data} until={addDays(data.today, 14)} />
       <div className="two">
         <section>
           <h2>Leaderboards</h2>
@@ -46,11 +46,13 @@ function Overview({ data }: { data: LeagueData }) {
   );
 }
 
-/** Nothing at all between rounds. `most` is how many team matches there is space for. */
-export function NextGames({ data, most }: { data: LeagueData; most?: number }) {
-  const matches = fixtures(data, data.today);
-  const rounds = useMemo(() => roundsSoFar(data, data.today), [data]);
-  const teams = upcoming(data.teamMatches, data.today);
+/** Nothing at all between rounds. `until` is the last day to show, `most` how many team matches there is space for. */
+export function NextGames({ data, until, most }: { data: LeagueData; until?: string; most?: number }) {
+  const isSoon = (day: string | null) => until === undefined || (day ?? '') <= until;
+  const matches = fixtures(data, data.today).filter(({ playedOn }) => isSoon(playedOn));
+  const rounds = useMemo(() => roundsSoFar(data, data.today), [data]).filter(({ day }) => isSoon(day));
+  const all = upcoming(data.teamMatches, data.today);
+  const teams = all.filter(({ playedOn }) => isSoon(playedOn)).slice(0, most);
   return (
     <>
       {(matches.length > 0 || rounds.length > 0) && (
@@ -62,8 +64,8 @@ export function NextGames({ data, most }: { data: LeagueData; most?: number }) {
       )}
       {teams.length > 0 && (
         <section>
-          <div className="page-head"><h2>Team matches</h2>{most !== undefined && teams.length > most && <Link to="/overview/">All team matches</Link>}</div>
-          <TeamMatches matches={teams.slice(0, most)} />
+          <div className="page-head"><h2>Team matches</h2>{all.length > teams.length && <a href={TEAM_MATCHES_PAGE}>All on the ECF website</a>}</div>
+          <TeamMatches matches={teams} />
         </section>
       )}
     </>

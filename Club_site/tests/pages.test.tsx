@@ -134,6 +134,19 @@ describe('the league pages', () => {
     expect(rows()).toEqual(['Ben Baker1700new', 'Ann Archer1520▲ +20']);
   });
 
+  it('show on the overview only the matches of the next two weeks', async () => {
+    const before = LEAGUE.teamMatches;
+    LEAGUE.teamMatches = ['2027-01-15', '2027-01-16'].map((playedOn, id) => ({ id, competition: '', home: 'Peterborough A', away: `Team ${String(id)}`, playedOn, startsAt: null, venue: '', fromEcf: 1 }));
+    await open('/overview/');
+    expect(await screen.findByText('Team 0')).toBeTruthy();
+    expect(screen.queryByText('Team 1')).toBeNull();
+    expect(screen.getByRole('link', { name: 'All on the ECF website' })).toBeTruthy();
+    cleanup();
+    await open('/');
+    expect(await screen.findByText('Team 1')).toBeTruthy();
+    LEAGUE.teamMatches = before;
+  });
+
   it('put the dates of the rating changes the right way round', async () => {
     await open('/overview/?from=2026-12-31&to=2026-09-15');
     expect((await screen.findByLabelText<HTMLInputElement>('From')).value).toBe('2026-09-15');
