@@ -78,6 +78,30 @@ export interface League {
   matches: Match[];
   specials: Special[];
   entrants: Entrant[];
+  teamMatches: TeamMatch[];
+  nights: ClubNight[];
+}
+
+/** One of the club's teams against another club. */
+export interface TeamMatch {
+  id: number;
+  competition: string;
+  home: string;
+  away: string;
+  playedOn: string;
+  /** Such as `19:30`. */
+  startsAt: string | null;
+  venue: string;
+  fromEcf: Flag;
+}
+
+/** An evening with a poll that fills in the games. The other answers are only for who has the link. */
+export interface ClubNight {
+  poll: number;
+  day: string;
+  competitions: number[];
+  /** Players who said yes. */
+  coming: number[];
 }
 
 /** One month's rating: the first day of the month, the rating, and the ECF's category letter. */
@@ -106,6 +130,7 @@ export interface NewsPost extends Omit<NewsItem, 'hasText'> {
 /** A poll as voters see it. */
 export interface PollView {
   title: string;
+  day: string | null;
   isOpen: Flag;
   options: string[];
   /** `choice` counts from 0 in `options`. */

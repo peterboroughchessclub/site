@@ -38,7 +38,7 @@ export function Home() {
         </div>
       </div>
       <div dangerouslySetInnerHTML={{ __html: homeTop }} />
-      {league && <NextGames data={league} />}
+      {league && <NextGames data={league} most={3} />}
       {league && (
         <section>
           <div className="page-head"><h2>Top of the league</h2><Link to="/overview/">Tables and ratings</Link></div>

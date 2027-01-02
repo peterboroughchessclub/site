@@ -1,5 +1,6 @@
-import type { Competition, Entrant, League, Match, Player, PrivatePlayer, Ratings, RatingKind, Special } from '../src/core/types';
-import { withShortSurnames } from '../src/core/short-names';
+import type { Competition, Entrant, League, Match, Player, PrivatePlayer, Ratings, RatingKind, Special, TeamMatch } from '../src/core/types';
+import { isYes } from '../src/core/club-night';
+import { nameOf, withShortSurnames } from '../src/core/short-names';
 import { SPECIAL_POINTS } from '../src/core/types';
 import { notFound, Refusal, type Env } from './database';
 import { choice, day, flag, id, optional, readFields, whole } from './fields';
@@ -8,22 +9,45 @@ import { addRow, change, changeRow, deleteRow, TABLES } from './tables';
 const PUBLIC_PLAYER = 'id, firstName, lastName, ecfCode, isActive, memberClass, memberExpires, recordStatus';
 const COMPETITION = `id, ${Object.keys(TABLES.competitions.fields).join(', ')}`;
 
+/** The latest evenings that are still of interest. The website picks those from today on. */
+const NIGHTS = "SELECT id FROM polls WHERE day IS NOT NULL AND competitions <> '[]' ORDER BY day DESC LIMIT 6";
+
 export async function readLeague({ DB }: Env): Promise<League> {
-  const [players, competitions, matches, specials, entrants] = await Promise.all([
+  const [players, competitions, matches, specials, entrants, teamMatches, polls, votes] = await Promise.all([
     DB.prepare(`SELECT ${PUBLIC_PLAYER} FROM players ORDER BY lastName, firstName`).all<Player>(),
     DB.prepare(`SELECT ${COMPETITION} FROM competitions ORDER BY startDate DESC, id DESC`).all<Competition>(),
     DB.prepare('SELECT * FROM matches ORDER BY playedOn DESC, round, board, id').all<Match>(),
     DB.prepare('SELECT * FROM specials').all<Special>(),
     DB.prepare('SELECT * FROM entrants').all<Entrant>(),
+    DB.prepare('SELECT * FROM teamMatches ORDER BY playedOn, startsAt, id').all<TeamMatch>(),
+    DB.prepare(`SELECT id, day, competitions, options FROM polls WHERE id IN (${NIGHTS}) ORDER BY id DESC`)
+      .all<{ id: number; day: string; competitions: string; options: string }>(),
+    DB.prepare(`SELECT poll, name, choice FROM votes WHERE poll IN (${NIGHTS})`).all<{ poll: number; name: string; choice: number }>(),
   ]);
+  // Anyone can read this answer, so the whole surnames stay in the database.
+  const shown = withShortSurnames(players.results);
   return {
-    // Anyone can read this answer, so the whole surnames stay in the database.
-    players: withShortSurnames(players.results),
+    players: shown,
     competitions: competitions.results,
     matches: matches.results,
     specials: specials.results,
     entrants: entrants.results,
+    teamMatches: teamMatches.results,
+    nights: polls.results.map(({ id: poll, day: on, competitions: filled, options }) => {
+      const answers = JSON.parse(options) as string[];
+      const coming = votes.results.filter((vote) => vote.poll === poll && isYes(answers[vote.choice] ?? '')).map(({ name }) => name);
+      return { poll, day: on, competitions: JSON.parse(filled) as number[], coming: playersCalled(coming, shown) };
+    }),
   };
+}
+
+/** Voters pick their name from the list of players. Two players with one name are left to the organiser. */
+function playersCalled(names: string[], players: Player[]): number[] {
+  const byName = Map.groupBy(players.filter(({ isActive }) => isActive === 1), nameOf);
+  return names.flatMap((name) => {
+    const found = byName.get(name) ?? [];
+    return found.length === 1 ? found.map((player) => player.id) : [];
+  });
 }
 
 export async function readRatings({ DB }: Env): Promise<Ratings> {

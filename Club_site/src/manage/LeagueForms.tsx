@@ -17,13 +17,13 @@ function useRow(): number | 'new' {
 }
 
 /** Adds or changes a row of a table, and has the pages show it before anyone looks. */
-async function store(table: string, row: number | 'new', body: unknown): Promise<number> {
+export async function store(table: string, row: number | 'new', body: unknown): Promise<number> {
   const added = await askAsEditor<{ id: number } | null>(`/edit/${table}${row === 'new' ? '' : `/${String(row)}`}`, { method: row === 'new' ? 'POST' : 'PUT', body });
   await leagueSource.refresh(true);
   return row === 'new' ? (added?.id ?? 0) : row;
 }
 
-async function erase(table: string, row: number): Promise<void> {
+export async function erase(table: string, row: number): Promise<void> {
   await askAsEditor(`/edit/${table}/${String(row)}`, { method: 'DELETE' });
   await leagueSource.refresh(true);
 }

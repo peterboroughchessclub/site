@@ -1,15 +1,19 @@
+import { useMemo } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { Page, Waiting } from '../app/Page';
+import { roundsSoFar } from '../core/club-night';
 import { isDay, lastMonths, showDay } from '../core/days';
 import { fixtures } from '../core/fixtures';
 import { isPlaying, lastLeagueGames, ratingChanges } from '../core/ratings';
 import { standings } from '../core/standings';
+import { upcoming } from '../core/team-matches';
 import { usualOrder } from './CompetitionsPage';
 import { useLeague, type LeagueData } from './data';
-import { Fixtures } from './Fixtures';
+import { Fixtures, SoFar } from './Fixtures';
 import { CompetitionLink, PlayerLink, shortName, showPoints } from './names';
 import { PictureButton } from './PictureButton';
 import { drawRatingChanges } from './pictures';
+import { TeamMatches } from './TeamMatches';
 
 export function OverviewPage() {
   const { data, error, retry } = useLeague();
@@ -42,10 +46,28 @@ function Overview({ data }: { data: LeagueData }) {
   );
 }
 
-/** Nothing at all between rounds. */
-export function NextGames({ data }: { data: LeagueData }) {
+/** Nothing at all between rounds. `most` is how many team matches there is space for. */
+export function NextGames({ data, most }: { data: LeagueData; most?: number }) {
   const matches = fixtures(data, data.today);
-  return matches.length > 0 && <section><h2>Fixtures</h2><Fixtures data={data} matches={matches} /></section>;
+  const rounds = useMemo(() => roundsSoFar(data, data.today), [data]);
+  const teams = upcoming(data.teamMatches, data.today);
+  return (
+    <>
+      {(matches.length > 0 || rounds.length > 0) && (
+        <section>
+          <h2>Fixtures</h2>
+          {matches.length > 0 && <Fixtures data={data} matches={matches} />}
+          {rounds.length > 0 && <SoFar data={data} rounds={rounds} />}
+        </section>
+      )}
+      {teams.length > 0 && (
+        <section>
+          <div className="page-head"><h2>Team matches</h2>{most !== undefined && teams.length > most && <Link to="/overview/">All team matches</Link>}</div>
+          <TeamMatches matches={teams.slice(0, most)} />
+        </section>
+      )}
+    </>
+  );
 }
 
 /** The first three of every league that is running. */

@@ -8,22 +8,24 @@ interface Update {
   resultsChanged?: number;
   byesCleared?: number;
   ratings?: number;
+  teamMatches?: number;
 }
 
 /** Fetches a competition or a player from the ECF now, instead of when its turn comes. */
-export function UpdateButton({ path }: { path: string }) {
+export function UpdateButton({ path, method = 'POST', onDone }: { path: string; method?: string; onDone?: () => void }) {
   const [state, setState] = useState<{ isBusy: boolean; text: string }>({ isBusy: false, text: '' });
   const update = async () => {
     setState({ isBusy: true, text: '' });
     let text: string;
     try {
-      const done = await askAsEditor<Update>(path, { method: 'POST' });
+      const done = await askAsEditor<Update>(path, { method });
       await Promise.all([leagueSource.refresh(true), ratingsSource.refresh(true)]);
       text = describe(done);
     } catch (error) {
       text = messageOf(error);
     }
     setState({ isBusy: false, text });
+    onDone?.();
   };
   return (
     <>
@@ -33,8 +35,9 @@ export function UpdateButton({ path }: { path: string }) {
   );
 }
 
-function describe({ playersAdded = 0, gamesAdded = 0, resultsChanged = 0, byesCleared = 0, ratings }: Update): string {
+function describe({ playersAdded = 0, gamesAdded = 0, resultsChanged = 0, byesCleared = 0, ratings, teamMatches }: Update): string {
   if (ratings !== undefined) return `Done. ${String(ratings)} monthly ratings found.`;
+  if (teamMatches !== undefined) return `Done. Matches to come: ${String(teamMatches)}.`;
   const parts = ([[gamesAdded, 'new games'], [resultsChanged, 'changed results'], [playersAdded, 'new players'], [byesCleared, 'byes removed']] as const)
     .filter(([count]) => count > 0)
     .map(([count, what]) => `${what}: ${String(count)}`);

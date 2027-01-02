@@ -30,6 +30,8 @@ http://localhost:5173, with the service running as `server/README.md` says.
 - **Fixtures are matches without a result** (`core/fixtures.ts`). Saving a paired round again replaces them. The ECF's
   result goes to the fixture with the same round and players. Each has a camera button that opens the reader with the names after
   the `#` of the address, so they are never sent to a server.
+- **Team matches come from the ECF's API** (`core/team-matches.ts`), once a day. The pages of its league website ask
+  visitors to prove that they are human, but the address made for programs does not and needs no key.
 - **The reader stays an app of its own** at `/Chess_score_sheet_eater/`. It works offline and has large files that
   visitors of the league tables should not wait for.
 - **Fixed pages are finished files**, made by `scripts/finish.ts`: they show their text at once, also to search engines.

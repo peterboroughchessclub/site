@@ -123,6 +123,8 @@ describe('updating from the ECF', () => {
 describe('the timed update', () => {
   it('takes turns, and a page that fails does not hold up the others', async () => {
     const { env, fetchPage, asked, pages } = await withCompetition();
+    // The team matches have a turn of their own, tested with the club nights.
+    await env.DB.prepare('DELETE FROM teamUpdates').run();
     const at = (minutes: number) => new Date(NOW.getTime() + minutes * 60_000);
     pages.set('https://rating.englishchess.org.uk/players?ECF_code=100002B', PROFILE);
     await updateSome(env, fetchPage, at(0));

@@ -30,6 +30,8 @@ const LEAGUE: League = {
   ],
   specials: [{ competition: 1, player: 2, round: 2, kind: 'CW' }],
   entrants: [],
+  teamMatches: [{ id: 1, competition: 'Cambs Division 1', home: 'Peterborough A', away: 'St Ives A', playedOn: '2027-01-14', startsAt: '19:30', venue: '', fromEcf: 1 }],
+  nights: [{ poll: 1, day: '2027-01-14', competitions: [1], coming: [1, 2, 3] }],
 };
 const RATINGS: Ratings = { 1: { STANDARD: [['2026-09-01', 1500, 'K'], ['2026-12-01', 1520, 'K']] }, 2: { STANDARD: [['2026-12-01', 1700, 'K']] } };
 const POST: NewsPost = {
@@ -49,7 +51,7 @@ beforeEach(() => {
   sent.length = 0;
   isOffline = false;
   news = [{ ...POST, hasText: 1 }];
-  poll = { title: 'Thursday?', isOpen: 1, options: ['Yes', 'No'], votes: [{ id: 5, name: 'Zoe', choice: 1 }], mine: [] };
+  poll = { title: 'Thursday?', day: '2027-01-14', isOpen: 1, options: ['Yes', 'No'], votes: [{ id: 5, name: 'Zoe', choice: 1 }], mine: [] };
   vi.stubGlobal('fetch', (url: string, { method, body, headers = {} }: { method: string; body?: string; headers?: Record<string, string> }) => {
     if (isOffline) return Promise.reject(new TypeError('offline'));
     const path = new URL(url).pathname;
@@ -124,8 +126,9 @@ describe('the club pages', () => {
 describe('the league pages', () => {
   it('show who leads and how ratings moved', async () => {
     await open('/overview/');
-    expect(await screen.findByRole('link', { name: '26/27 Div 1 Winter' })).toBeTruthy();
-    expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+    const leaders = (await screen.findByRole('heading', { name: 'Leaderboards' })).closest('section') ?? main();
+    expect(within(leaders).getByRole('link', { name: '26/27 Div 1 Winter' })).toBeTruthy();
+    expect(within(leaders).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
       '1Ann Archer1 won, 1 drawn, 0 lost1½', '2Ben Baker0 won, 0 drawn, 1 lost, 1 without a game1', '3Cat Cooper0 won, 1 drawn, 0 lost½',
     ]);
     expect(rows()).toEqual(['Ben Baker1700new', 'Ann Archer1520▲ +20']);
@@ -221,27 +224,40 @@ describe('the news', () => {
 describe('voting', () => {
   it('votes, remembers the name, changes the vote and answers for someone else', async () => {
     const user = await open('/vote/#key');
-    await user.type(await screen.findByLabelText('Your name'), 'Ann');
+    await user.selectOptions(await screen.findByLabelText('Your name'), 'Ann Archer');
     await user.click(screen.getByLabelText('Yes'));
     await user.click(screen.getByRole('button', { name: 'Vote' }));
     await user.click(await screen.findByLabelText('No'));
     await user.click(screen.getByRole('button', { name: 'Change my vote' }));
-    await waitFor(() => { expect(poll.votes).toContainEqual({ id: 6, name: 'Ann', choice: 1 }); });
+    await waitFor(() => { expect(poll.votes).toContainEqual({ id: 6, name: 'Ann Archer', choice: 1 }); });
 
     await user.click(await screen.findByRole('button', { name: 'Answer for someone else too' }));
+    await user.selectOptions(screen.getByLabelText('Their name'), 'Not in this list');
     await user.type(screen.getByLabelText('Their name'), 'Tim');
     await user.click(screen.getByLabelText('Yes'));
     await user.click(screen.getByRole('button', { name: 'Vote' }));
     await waitFor(() => { expect(poll.votes).toHaveLength(3); });
 
     const puts = sent.filter(({ method }) => method === 'PUT');
-    const device = sent[0]?.headers['Device-Key'];
+    const device = sent.find(({ path }) => path === '/vote/key')?.headers['Device-Key'];
     expect(device).toMatch(/^[\da-f]{32}$/);
     expect(puts.map(({ body }) => body)).toEqual([
-      { name: 'Ann', choice: 0, device }, { name: 'Ann', choice: 1, device }, { name: 'Tim', choice: 0, device, vote: null },
+      { name: 'Ann Archer', choice: 0, device }, { name: 'Ann Archer', choice: 1, device }, { name: 'Tim', choice: 0, device, vote: null },
     ]);
     // The next poll already has the name of the phone's owner, not that of the last vote.
-    expect(localStorage.getItem('club.voter')).toBe('Ann');
+    expect(localStorage.getItem('club.voter')).toBe('Ann Archer');
+    cleanup();
+    poll = { ...poll, votes: [], mine: [] };
+    await open('/vote/#key');
+    expect((await screen.findByLabelText<HTMLSelectElement>('Your name')).value).toBe('Ann Archer');
+  });
+
+  it('shows the team match and the fixtures of that day', async () => {
+    await open('/vote/#key');
+    expect(await screen.findByRole('heading', { name: 'Team matches that day' })).toBeTruthy();
+    expect(main().textContent).toContain('14 January 2027 at 19:30 · Cambs Division 1');
+    expect(screen.getAllByRole('link', { name: /^Photograph the score sheet of / })).toHaveLength(1);
+    expect(main().textContent).toContain('is waiting for an opponent');
   });
 
   it('only shows the answers of a closed poll, and needs the whole link', async () => {

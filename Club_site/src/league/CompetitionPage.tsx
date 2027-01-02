@@ -2,13 +2,14 @@ import { Fragment } from 'react';
 import { Link, useParams } from 'react-router';
 import { NotFound, Page, Waiting } from '../app/Page';
 import { useSession } from '../app/session';
+import { roundsSoFar } from '../core/club-night';
 import { layoutOf } from '../core/ecf';
 import { byName, membership } from '../core/ratings';
 import { crossTable, type Cell, type CrossTable } from '../core/standings';
 import { SPECIAL_POINTS, type Competition, type Match, type SpecialKind } from '../core/types';
 import { showPeriod } from './CompetitionsPage';
 import { useLeague, type LeagueData } from './data';
-import { Fixtures } from './Fixtures';
+import { Fixtures, SoFar } from './Fixtures';
 import { MatchTable } from './MatchTable';
 import { CompetitionLink, fullName, KINDS, PlayerLink, shortName, showPoints, TIME_CONTROLS } from './names';
 import { PictureButton } from './PictureButton';
@@ -29,6 +30,7 @@ function CompetitionDetails({ data, competition }: { data: LeagueData; competiti
   const all = data.matches.filter((match) => match.competition === id);
   const matches = all.filter(({ result }) => result !== 'UNPLAYED').sort(newestFirst);
   const waiting = all.filter(({ result }) => result === 'UNPLAYED');
+  const soFar = roundsSoFar(data, data.today).filter((round) => round.competition.id === id);
   const entrants = data.entrants.filter((entrant) => entrant.competition === id).map(({ player }) => data.player(player)).sort(byName);
   const session = useSession();
   const edit = `/manage/competitions/${String(id)}`;
@@ -53,7 +55,13 @@ function CompetitionDetails({ data, competition }: { data: LeagueData; competiti
       {session && isActive === 1 && lapsed.length > 0 && (
         <p className="notice info"><span>ECF membership expired, so no rated games: {lapsed.map((player, i) => <span key={player.id}>{i > 0 && ', '}<PlayerLink player={player} /></span>)}</span></p>
       )}
-      {waiting.length > 0 && <section><h2>Fixtures</h2><Fixtures data={data} matches={waiting} isNamed={false} /></section>}
+      {(waiting.length > 0 || soFar.length > 0) && (
+        <section>
+          <h2>Fixtures</h2>
+          {waiting.length > 0 && <Fixtures data={data} matches={waiting} isNamed={false} />}
+          {soFar.length > 0 && <SoFar data={data} rounds={soFar} isNamed={false} />}
+        </section>
+      )}
       {table.rows.length > 0 ? <Standings table={table} /> : <p className="empty">Nobody has played or entered yet.</p>}
 
       <section>

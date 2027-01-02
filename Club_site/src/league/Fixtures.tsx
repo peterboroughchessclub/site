@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { CLUB_MENU } from '../../../Chess_score_sheet_eater/src/app/club-menu';
 import { leavePhoto } from '../../../Chess_score_sheet_eater/src/app/given-photo';
 import { Icon } from '../app/Icon';
+import type { RoundSoFar } from '../core/club-night';
 import { showDay } from '../core/days';
 import { inOrder, SCANNER, scanAddress } from '../core/fixtures';
 import type { Match } from '../core/types';
@@ -23,15 +24,41 @@ export function Fixtures({ data, matches, isNamed = true }: { data: LeagueData; 
             {isNamed && <h3><CompetitionLink competition={competition} /></h3>}
             <p className="muted">{first.round !== null && `Round ${String(first.round)}, `}{first.playedOn ? showDay(first.playedOn, 'long') : 'no date yet'}</p>
           </div>
-          <ul className="card plain-list">
-            {games.map((match) => (
-              <li key={match.id}>
-                <span className="muted small">{match.board ?? ''}</span>
-                <span><PlayerLink player={data.player(match.white)} /> <span className="muted">v</span> <PlayerLink player={data.player(match.black)} /></span>
-                <CameraLink data={data} match={match} />
-              </li>
-            ))}
-          </ul>
+          <Games data={data} games={games} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Games({ data, games }: { data: LeagueData; games: Match[] }) {
+  return (
+    <ul className="card plain-list">
+      {games.map((match) => (
+        <li key={match.id}>
+          <span className="muted small">{match.board ?? ''}</span>
+          <span><PlayerLink player={data.player(match.white)} /> <span className="muted">v</span> <PlayerLink player={data.player(match.black)} /></span>
+          <CameraLink data={data} match={match} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Games that the answers to a poll lead to. They go away when someone saves the round. */
+export function SoFar({ data, rounds, isNamed = true }: { data: LeagueData; rounds: RoundSoFar[]; isNamed?: boolean }) {
+  return (
+    <div className="boards">
+      {rounds.map(({ competition, day, matches, waiting, tooMany }) => (
+        <div key={`${day}/${String(competition.id)}`} className="board fixtures">
+          <div>
+            {isNamed && <h3><CompetitionLink competition={competition} /></h3>}
+            <p className="muted">{showDay(day, 'long')} <span className="badge">So far</span></p>
+          </div>
+          {matches.length > 0 && <Games data={data} games={matches} />}
+          {waiting && <p><PlayerLink player={waiting} /> is waiting for an opponent.</p>}
+          {tooMany && <p>{tooMany} players are coming. The organiser will make the pairs.</p>}
+          <p className="muted small">This changes as people answer the poll.</p>
         </div>
       ))}
     </div>

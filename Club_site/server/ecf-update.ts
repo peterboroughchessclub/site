@@ -1,5 +1,6 @@
 import { addDays, today } from '../src/core/days';
 import { EcfError, layoutOf, mergeGames, profileUrl, readEvent, readProfile, readSwiss } from '../src/core/ecf';
+import { readTeamMatches, TEAM_MATCHES_BODY, TEAM_MATCHES_URL } from '../src/core/team-matches';
 import type { Competition, Match, Special } from '../src/core/types';
 import { notFound, Refusal, type Env } from './database';
 import { competitionOf } from './league';
@@ -31,10 +32,15 @@ export async function updateSome(env: Env, fetchPage: Fetch, now: Date): Promise
     .bind(addDays(day, -365), addDays(day, -7), addDays(day, -30), PLAYERS_PER_RUN)
     .all<{ id: number }>();
 
+  const teams = await env.DB.prepare("SELECT id FROM teamUpdates WHERE coalesce(ecfTriedAt, '') < ?")
+    .bind(addDays(day, -1) + now.toISOString().slice(10))
+    .first();
+
   // One after the other. A page that fails is noted with its row, and the next one still gets its turn.
   const jobs = [
     ...(competition ? [() => updateCompetition(env, fetchPage, competition.id, now)] : []),
     ...players.results.map(({ id }) => () => updatePlayer(env, fetchPage, id, now)),
+    ...(teams ? [() => updateTeamMatches(env, fetchPage, now)] : []),
   ];
   for (const job of jobs) {
     try {
@@ -133,8 +139,26 @@ export async function updatePlayer(env: Env, fetchPage: Fetch, id: number, now: 
   });
 }
 
+/** All the club's teams at once. Past matches are left as they were. */
+export async function updateTeamMatches(env: Env, fetchPage: Fetch, now: Date) {
+  return noting(env, 'teamUpdates', 1, now, async () => {
+    const { page } = await read(fetchPage, TEAM_MATCHES_URL, TEAM_MATCHES_BODY);
+    const day = today(now);
+    const matches = readTeamMatches(page, day);
+    await change(env, 'league', [
+      env.DB.prepare('DELETE FROM teamMatches WHERE fromEcf = 1 AND playedOn >= ?').bind(day),
+      env.DB.prepare(
+        `INSERT INTO teamMatches (competition, home, away, playedOn, startsAt, venue, fromEcf)
+         SELECT value ->> 'competition', value ->> 'home', value ->> 'away', value ->> 'playedOn', value ->> 'startsAt', value ->> 'venue', 1
+         FROM json_each(?)`,
+      ).bind(JSON.stringify(matches)),
+    ]);
+    return { teamMatches: matches.length };
+  });
+}
+
 /** Notes the time first, so that a row that always fails cannot keep the others waiting. */
-async function noting<T>(env: Env, table: 'players' | 'competitions', id: number, now: Date, work: () => Promise<T>): Promise<T> {
+async function noting<T>(env: Env, table: 'players' | 'competitions' | 'teamUpdates', id: number, now: Date, work: () => Promise<T>): Promise<T> {
   await env.DB.prepare(`UPDATE ${table} SET ecfTriedAt = ?, ecfProblem = '' WHERE id = ?`).bind(now.toISOString(), id).run();
   try {
     return await work();
@@ -145,11 +169,13 @@ async function noting<T>(env: Env, table: 'players' | 'competitions', id: number
   }
 }
 
-async function read(fetchPage: Fetch, url: string): Promise<{ page: string; url: string }> {
+/** Asks for a page, or sends a question if there is one. */
+async function read(fetchPage: Fetch, url: string, question?: string): Promise<{ page: string; url: string }> {
   let response: Response;
   try {
     response = await fetchPage(url, {
-      headers: { 'User-Agent': 'chess-club-website', Accept: 'text/html' },
+      headers: { 'User-Agent': 'chess-club-website', Accept: question ? 'application/json' : 'text/html', ...(question && { 'Content-Type': 'application/json' }) },
+      ...(question && { method: 'POST', body: question }),
       signal: AbortSignal.timeout(20_000),
     });
   } catch {

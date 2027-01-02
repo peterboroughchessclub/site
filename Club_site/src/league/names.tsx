@@ -1,5 +1,6 @@
 import { Link } from 'react-router';
 import { profileUrl } from '../core/ecf';
+import { nameOf } from '../core/short-names';
 import type { Competition, Kind, Match, Player, TimeControl } from '../core/types';
 
 export const KINDS: Record<Kind, string> = { LEAGUE: 'League', TOURNAMENT: 'Tournament' };
@@ -7,7 +8,7 @@ export const TIME_CONTROLS: Record<TimeControl, string> = { CLASSICAL: 'Classica
 
 /** On the club's own website its name in front of every league is only in the way. */
 export const shortName = ({ name }: Competition) => name.replace(/^Peterborough Chess Club (?=.)/, '');
-export const fullName = ({ firstName, lastName }: Player) => `${firstName} ${lastName}`.trim();
+export const fullName = nameOf;
 export const withSeason = (competition: Competition) => {
   const [name, { season }] = [shortName(competition), competition];
   // 2025/26 is in the name as 25/26.

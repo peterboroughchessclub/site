@@ -18,7 +18,7 @@ const games = (id: number, ...list: Game[]): Match[] =>
     id: id * 100 + i, competition: id, white, black, result, round, fromEcf: 0, playedOn: '2026-10-08', board: null, externalUrl: '', notes: '',
   }));
 const league = (count: number, matches: Match[], more: Partial<League> = {}): League => ({
-  players: Array.from({ length: count }, (_, i) => player(i + 1)), competitions: [competition(1)], matches, specials: [], entrants: [], ...more,
+  players: Array.from({ length: count }, (_, i) => player(i + 1)), competitions: [competition(1)], matches, specials: [], entrants: [], teamMatches: [], nights: [], ...more,
 });
 const special = (player: number, round: number, kind: SpecialKind) => ({ competition: 1, player, round, kind });
 

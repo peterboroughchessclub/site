@@ -59,6 +59,18 @@ export const TABLES = {
       notes: text(5000),
     },
   },
+  teamMatches: {
+    area: 'league',
+    required: ['home', 'away', 'playedOn'],
+    fields: {
+      competition: text(120),
+      home: text(120, { needed: true }),
+      away: text(120, { needed: true }),
+      playedOn: day,
+      startsAt: optional(matching(/^([01]\d|2[0-3]):[0-5]\d$/, 'must be a time, such as 19:30')),
+      venue: text(300),
+    },
+  },
   news: {
     required: ['title', 'slug', 'publishedOn'],
     fields: {

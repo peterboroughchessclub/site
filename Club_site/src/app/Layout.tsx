@@ -25,7 +25,7 @@ const SECTIONS: Section[] = [
 const MANAGE: Section = {
   label: 'Manage',
   icon: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4',
-  pages: [['/manage/', 'Manage'], ['/manage/news/', 'News'], ['/manage/polls/', 'Polls'], ['/manage/pairing/', 'Pairing']],
+  pages: [['/manage/', 'Manage'], ['/manage/news/', 'News'], ['/manage/polls/', 'Polls'], ['/manage/team-matches/', 'Team matches'], ['/manage/pairing/', 'Pairing']],
 };
 const ACCOUNTS: [string, string] = ['/manage/accounts/', 'Accounts'];
 

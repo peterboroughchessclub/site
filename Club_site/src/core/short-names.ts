@@ -1,5 +1,7 @@
 import type { Player } from './types';
 
+export const nameOf = ({ firstName, lastName }: Pick<Player, 'firstName' | 'lastName'>) => `${firstName} ${lastName}`.trim();
+
 /**
  * Surnames as visitors see them: Florian B. Two people who would then look the same get more letters, such as
  * Chris Mi. and Chris Mu. Nothing helps if their whole names are the same.

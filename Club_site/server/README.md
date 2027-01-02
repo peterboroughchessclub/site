@@ -12,6 +12,7 @@ be remembered or kept private is here. It is separate from the service for score
 | `/edit/<table>`, `/edit/<table>/<id>` | signed in | Add (POST), change (PUT), delete (DELETE) |
 | `/edit/competitions/<id>/grid`, `dates`, `entrants` | signed in | Results and byes, dates, who takes part |
 | `/edit/competitions/<id>/update`, `/edit/players/<id>/update` | signed in | Fetch from the ECF now |
+| `GET`, `PUT /edit/teamMatches` | signed in | When team matches were last fetched from the ECF, and fetch them now |
 | `/users`, `/users/<id>` | administrators | Accounts |
 
 ## Decisions
@@ -23,6 +24,8 @@ be remembered or kept private is here. It is separate from the service for score
 - **A token, not a cookie.** The website and the service have different addresses, and browsers block such cookies.
 - **Answers are kept ready.** Writes to the league go through `change` in `tables.ts`, which makes old answers invalid.
 - **A little from the ECF every quarter of an hour** instead of everything at once (`ecf-update.ts`).
+- **A poll with a day fills in fixtures.** `/league` then says who answered yes, and the browsers work out the same games
+  from that (`src/core/club-night.ts`), until someone saves the round. All other answers stay with the poll's link.
 - **Email, phone and notes of players** are only in the answers to people who signed in. `tests/access.test.ts` checks it.
 - Two differences from the Django site, both corrections: two games between the same players on one evening are both
   kept when updating, and newcomers without a game rank directly below the table when pairing.

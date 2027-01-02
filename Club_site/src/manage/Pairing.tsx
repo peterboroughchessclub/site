@@ -1,15 +1,16 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { NotFound, Page, Waiting } from '../app/Page';
 import { leagueSource, messageOf, useAnswer } from '../app/service';
 import { askAsEditor } from '../app/session';
-import { isDay } from '../core/days';
+import { isDay, showDay } from '../core/days';
 import { nextRound } from '../core/fixtures';
 import { MOST_PLAYERS, proposeRound, USUAL_WEIGHTS, type PairingType, type Round } from '../core/pairing';
 import { participants } from '../core/standings';
-import type { Competition } from '../core/types';
+import type { ClubNight, Competition } from '../core/types';
 import { useLeague, type LeagueData } from '../league/data';
 import { CompetitionLink, fullName, PlayerLink, shortName } from '../league/names';
+import { TeamMatches } from '../league/TeamMatches';
 import { toggled } from './Entrants';
 import { TYPES, type Templates } from './PairingTemplates';
 
@@ -17,19 +18,24 @@ export function PairingPage() {
   const id = Number(useParams().id);
   const { data, error, retry } = useLeague();
   const templates = useAnswer<Templates>(askAsEditor, '/edit/templates');
+  // Someone may have answered since this browser last looked.
+  useEffect(() => { void leagueSource.refresh(true); }, []);
   if (!data || !templates.data) return <Page title="Pairing"><Waiting error={error ?? templates.error} retry={() => { retry(); templates.retry(); }} /></Page>;
   const competition = data.competitions.find((one) => one.id === id);
-  return competition ? <Pairing data={data} competition={competition} templates={templates.data.pairing} /> : <NotFound />;
+  const night = data.nights.find(({ day, competitions }) => day >= data.today && competitions.includes(id));
+  // Another answer to the poll starts the page again with the right ticks.
+  return competition ? <Pairing key={night?.coming.join()} data={data} competition={competition} night={night} templates={templates.data.pairing} /> : <NotFound />;
 }
 
-function Pairing({ data, competition, templates }: { data: LeagueData; competition: Competition; templates: Templates['pairing'] }) {
+function Pairing({ data, competition, night, templates }: { data: LeagueData; competition: Competition; night: ClubNight | undefined; templates: Templates['pairing'] }) {
   const usual = (Object.keys(TYPES) as PairingType[]).map((type) => ({ key: type, name: TYPES[type], type, weights: USUAL_WEIGHTS[type] }));
   const rules = [...usual, ...templates.map((template) => ({ ...template, key: String(template.id) }))];
   const [ruleKey, setRuleKey] = useState<string>(usual[0]?.key ?? '');
-  const [here, setHere] = useState<Set<number>>(new Set());
+  const players = participants(data, competition.id);
+  const [here, setHere] = useState(() => new Set(players.map((player) => player.id).filter((player) => night?.coming.includes(player))));
   const [round, setRound] = useState<Round | null>(null);
   const rule = rules.find(({ key }) => key === ruleKey);
-  const players = participants(data, competition.id);
+  const teams = data.teamMatches.filter(({ playedOn }) => playedOn === night?.day);
   return (
     <Page title={`Pair the next round: ${shortName(competition)}`} actions={<Link className="button" to={`/competitions/${String(competition.id)}/`}>Back to the table</Link>} intro={competition.previousSeason === null ? 'No season before this one is set, so meetings of last season do not count.' : <>Last season: <CompetitionLink competition={data.competition(competition.previousSeason)} /></>}>
       <div className="filters">
@@ -37,6 +43,8 @@ function Pairing({ data, competition, templates }: { data: LeagueData; competiti
       </div>
       <section>
         <h2>Who is here? ({here.size})</h2>
+        {night && <p className="notice info"><span>Everyone who said yes in <Link to={`/manage/polls/${String(night.poll)}/`}>the poll for {showDay(night.day)}</Link> is ticked. People who are away or in a team match are not.</span></p>}
+        {teams.length > 0 && <><h3>Team matches that day</h3><TeamMatches matches={teams} /></>}
         {players.length === 0 && <p className="empty">Nobody takes part yet. <Link to={`/manage/competitions/${String(competition.id)}/entrants/`}>Choose the entrants</Link></p>}
         <ul className="picks">
           {players.map((player, i) => (
@@ -70,7 +78,7 @@ function Pairing({ data, competition, templates }: { data: LeagueData; competiti
             </table>
           </div>
           {round.bye && <p><strong>{fullName(round.bye)}</strong> has no opponent. Enter the bye with the results.</p>}
-          <SaveRound data={data} competition={competition} round={round} />
+          <SaveRound data={data} competition={competition} round={round} on={night?.day ?? data.today} />
         </section>
       )}
     </Page>
@@ -78,10 +86,10 @@ function Pairing({ data, competition, templates }: { data: LeagueData; competiti
 }
 
 /** Until it is saved, a suggestion is only on this page. */
-function SaveRound({ data, competition, round }: { data: LeagueData; competition: Competition; round: Round }) {
+function SaveRound({ data, competition, round, on }: { data: LeagueData; competition: Competition; round: Round; on: string }) {
   const navigate = useNavigate();
   const [number, setNumber] = useState(() => String(nextRound(data, competition.id)));
-  const [day, setDay] = useState(data.today);
+  const [day, setDay] = useState(on);
   const [state, setState] = useState<'ready' | 'saving' | { error: string }>('ready');
   const isGood = /^[1-9]\d{0,2}$/.test(number) && Number(number) <= 200 && isDay(day);
   const inRound = data.matches.filter((match) => match.competition === competition.id && match.round === Number(number));
@@ -99,7 +107,7 @@ function SaveRound({ data, competition, round }: { data: LeagueData; competition
   };
   return (
     <>
-      <p>Save these games to show them on the website. Each one gets a button to scan its score sheet.</p>
+      <p>Save these games to show them on the website. Each one gets a button to photograph its score sheet. After that the poll no longer changes them.</p>
       <div className="filters">
         <label>Round <input type="number" min={1} max={200} value={number} onChange={(event) => { setNumber(event.target.value); }} /></label>
         <label>Date <input type="date" value={day} onChange={(event) => { setDay(event.target.value); }} /></label>

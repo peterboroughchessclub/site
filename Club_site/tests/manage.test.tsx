@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { handle } from '../server/service';
 import { passwordKey } from '../src/core/password';
+import { TEAM_MATCHES_URL } from '../src/core/team-matches';
 import { NOW, service, swissPage } from './service';
 
 /** The screens together with the real service and its database, only without the network between them. */
@@ -195,6 +196,33 @@ describe('the league', () => {
     expect(row('SELECT player FROM entrants')).toEqual([{ player: 4 }]);
   });
 
+  it('ticks who said yes, and no longer changes what was saved', async () => {
+    const { token } = (await server.helper('POST', '/edit/polls', { title: 'Thursday', day: '2027-01-14', competitions: [1], options: ['Yes', 'Playing in a match'] })).data as { token: string };
+    for (const [name, choice, phone] of [['Ann A.', 0, '1'], ['Cat C.', 0, '2'], ['Ben B.', 1, '3']] as const) await server.call('PUT', `/vote/${token}`, { name, choice, device: phone.repeat(32) });
+    const user = await open('/manage/competitions/1/pairing/', 'helper');
+    expect(await screen.findByText('Who is here? (2)')).toBeTruthy();
+    expect(screen.getByLabelText<HTMLInputElement>(/Ben B./).checked).toBe(false);
+    await user.click(screen.getByRole('button', { name: 'Suggest the round' }));
+    expect(screen.getByLabelText<HTMLInputElement>('Date').value).toBe('2027-01-14');
+    await user.click(screen.getByRole('button', { name: 'Save as fixtures' }));
+    await heading('Div 1');
+    expect(screen.queryByText('So far')).toBeNull();
+  });
+
+  it('fetches the team matches, and keeps one that was added by hand', async () => {
+    server.pages.set(TEAM_MATCHES_URL, JSON.stringify([{ header: ['Home Team', 'Away Team', 'Date', 'Time', 'Event'], data: [['Peterborough A 1', 'Ely 1', 'Thu 14 Jan 27', '19:30', 'Div 1']] }]));
+    const user = await open('/manage/team-matches/new/', 'helper');
+    await user.type(await screen.findByLabelText('Home team'), 'Friends');
+    await user.type(screen.getByLabelText('Away team'), 'Us');
+    fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2027-01-15' } });
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(await screen.findByRole('button', { name: 'Update from the ECF' }));
+    expect(await screen.findByText('Done. Matches to come: 1.')).toBeTruthy();
+    expect(screen.getByText('Peterborough A')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Friends v Us' })).toBeTruthy();
+    expect(row('SELECT home, startsAt, fromEcf FROM teamMatches ORDER BY id')).toEqual([{ home: 'Friends', startsAt: null, fromEcf: 0 }, { home: 'Peterborough A', startsAt: '19:30', fromEcf: 1 }]);
+  });
+
   it('suggests a round', async () => {
     const user = await open('/manage/competitions/1/pairing/', 'helper');
     for (const name of [/Ann A./, /Ben B./, /Cat C./]) await user.click(await screen.findByLabelText(name));
@@ -245,9 +273,9 @@ describe('news, polls and rules', () => {
 
   it('makes a poll, closes it and removes a vote', async () => {
     const user = await open('/manage/polls/new/', 'helper');
-    await user.type(await screen.findByLabelText('Question'), 'Thursday?');
+    await screen.findByLabelText('Question');
     await user.click(screen.getByRole('button', { name: 'Make the poll' }));
-    await heading('Thursday?');
+    await heading('Who is coming on Thursday 7 January?');
     const link = screen.getByLabelText<HTMLInputElement>('Link').value;
     const token = link.split('#')[1] ?? '';
     expect(link).toMatch(/\/vote\/#[\da-f]{32}$/);
@@ -255,7 +283,9 @@ describe('news, polls and rules', () => {
     await user.click(screen.getByRole('button', { name: 'Close the poll' }));
     await user.click(await screen.findByRole('button', { name: 'Remove the vote of Zoe' }));
     await waitFor(() => { expect(row('SELECT id FROM votes')).toEqual([]); });
-    expect(row('SELECT isOpen, options FROM polls')).toEqual([{ isOpen: 0, options: '["Yes","No","Maybe"]' }]);
+    expect(row('SELECT isOpen, day, competitions, options FROM polls')).toEqual([
+      { isOpen: 0, day: '2027-01-07', competitions: '[1]', options: '["Yes, 6–7pm","Yes, 7–8pm","Not available","Playing in a match","I’m not sure yet"]' },
+    ]);
   });
 
   it('keeps sets of answers and pairing rules', async () => {

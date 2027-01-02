@@ -1,5 +1,5 @@
 import { Refusal, notFound, type Env } from './database';
-import { updateCompetition, updatePlayer, type Fetch } from './ecf-update';
+import { updateCompetition, updatePlayer, updateTeamMatches, type Fetch } from './ecf-update';
 import {
   addRow, changeMatch, checkCompetition, deleteRow, readLeague, readPrivatePlayers, readRatings, saveDates, saveEntrants, saveFixtures, saveGrid,
 } from './league';
@@ -87,6 +87,10 @@ async function route(request: Request, env: Env, fetchPage: Fetch, now: Date): P
       if (method === 'POST' && !id) return { value: await saveTemplate(env, kind, null, body) };
       if (method === 'PUT' && id) return { value: await saveTemplate(env, kind, id, body) };
       if (method === 'DELETE' && id) return done(deleteTemplate(env, kind, id));
+    }
+    if (table === 'teamMatches' && !id && !second) {
+      if (method === 'GET') return { value: await env.DB.prepare('SELECT ecfTriedAt, ecfProblem FROM teamUpdates').first() };
+      if (method === 'PUT') return { value: await updateTeamMatches(env, fetchPage, now) };
     }
     if (Object.hasOwn(TABLES, table)) return editTable(env, fetchPage, now, method, table as TableName, id, third, body);
   }

@@ -4,13 +4,13 @@ import { KEY, NOW, service } from './service';
 
 /** Everything that changes something, or shows something private. A new address belongs here. */
 const PRIVATE: [string, string][] = [
-  ...['players', 'competitions', 'matches', 'news', 'polls', 'pairingTemplates', 'pollTemplates'].flatMap(
+  ...['players', 'competitions', 'matches', 'news', 'polls', 'pairingTemplates', 'pollTemplates', 'teamMatches'].flatMap(
     (table): [string, string][] => [['POST', `/edit/${table}`], ['PUT', `/edit/${table}/1`], ['DELETE', `/edit/${table}/1`]],
   ),
   ['GET', '/edit/players'], ['GET', '/edit/news'], ['GET', '/edit/polls'], ['GET', '/edit/templates'],
   ['PUT', '/edit/competitions/1/grid'], ['PUT', '/edit/competitions/1/dates'], ['PUT', '/edit/competitions/1/entrants'], ['PUT', '/edit/competitions/1/fixtures'],
   ['POST', '/edit/competitions/1/update'], ['POST', '/edit/players/1/update'], ['DELETE', '/edit/polls/1/1'],
-  ['GET', '/me'], ['PUT', '/me/password'], ['DELETE', '/me/session'],
+  ['GET', '/edit/teamMatches'], ['PUT', '/edit/teamMatches'], ['GET', '/me'], ['PUT', '/me/password'], ['DELETE', '/me/session'],
   ['GET', '/users'], ['POST', '/users'], ['PUT', '/users/1'], ['DELETE', '/users/1'],
 ];
 

@@ -14,6 +14,7 @@ import { EditPairingTemplate, PairingTemplates } from './PairingTemplates';
 import { EditPollTemplate, NewPoll, PollDetails, Polls } from './Polls';
 import { ResultsPage } from './Results';
 import { SignIn } from './SignIn';
+import { EditTeamMatch, TeamMatchesToEdit } from './TeamMatches';
 
 /** Everything for people who signed in. Who is allowed what is decided by the service, not here. */
 export default function Manage() {
@@ -36,6 +37,8 @@ export default function Manage() {
       <Route path="polls" element={<Polls />} />
       <Route path="polls/new" element={<NewPoll />} />
       <Route path="polls/:id" element={<PollDetails />} />
+      <Route path="team-matches" element={<TeamMatchesToEdit />} />
+      <Route path="team-matches/:id" element={<EditTeamMatch />} />
       <Route path="poll-templates/:id" element={<EditPollTemplate />} />
       <Route path="pairing" element={<PairingTemplates />} />
       <Route path="pairing/:id" element={<EditPairingTemplate />} />
@@ -57,7 +60,8 @@ function Overview() {
       <div className="tiles">
         <Tile to="/competitions/?status=current" title="Results">Open a competition to fill in results or pair the next round.</Tile>
         <Tile to="/manage/news/" title="News">Write or change a post.</Tile>
-        <Tile to="/manage/polls/" title="Polls">Ask who is coming. Share the link in the group chat.</Tile>
+        <Tile to="/manage/polls/" title="Polls">Ask who is coming. Share the link in the group chat. The fixtures fill in as people answer.</Tile>
+        <Tile to="/manage/team-matches/" title="Team matches">Matches against other clubs come from the ECF. Add others here.</Tile>
         <Tile to="/manage/players/new/" title="New player">The ECF update adds players by itself. This is for someone without games yet.</Tile>
         <Tile to="/manage/competitions/new/" title="New competition">For example next season’s division.</Tile>
       </div>
@@ -78,7 +82,7 @@ function EcfProblems() {
   return (
     <section>
       <h2>Updates from the ECF</h2>
-      <p>Results, ratings and memberships come from the ECF website by themselves. Results are checked daily. Active players are checked weekly. Need something now? Press “Update from the ECF” on the competition or on the player’s edit page.</p>
+      <p>Results, ratings, memberships and team matches come from the ECF website by themselves. Results are checked daily. Active players are checked weekly. Need something now? Press “Update from the ECF” on the competition or on the player’s edit page.</p>
       {!data && <Waiting error={error} retry={retry} />}
       {data && <p className="muted">{last ? `The last player was updated on ${showDay(last.slice(0, 10))}.` : 'No player has been updated yet.'}</p>}
       {failed.length > 0 && (

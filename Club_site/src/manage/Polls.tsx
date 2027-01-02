@@ -1,12 +1,17 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { NotFound, Page, Waiting } from '../app/Page';
-import { ask, messageOf, useAnswer } from '../app/service';
+import { ask, leagueSource, messageOf, useAnswer } from '../app/service';
 import { askAsEditor } from '../app/session';
+import { CLUB_NIGHT_ANSWERS, isYes, nextThursday, questionFor } from '../core/club-night';
 import { showDay } from '../core/days';
-import type { PollView } from '../core/types';
+import { participants } from '../core/standings';
+import type { League, PollView } from '../core/types';
+import { usualOrder } from '../league/CompetitionsPage';
+import { useLeague } from '../league/data';
+import { fullName, shortName } from '../league/names';
 import type { Templates } from './PairingTemplates';
-import { RecordForm, type Field, type Values } from './RecordForm';
+import { RecordForm, valuesOf, type Field, type Values } from './RecordForm';
 
 interface Poll {
   id: number;
@@ -15,9 +20,11 @@ interface Poll {
   isOpen: 0 | 1;
   createdAt: string;
   votes: number;
+  day: string | null;
+  competitions: number[];
 }
 
-const ANSWERS: Field = { name: 'options', label: 'Answers', type: 'area', rows: 4, required: true, hint: 'One on each line, two to twenty.' };
+const ANSWERS: Field = { name: 'options', label: 'Answers', type: 'area', rows: 6, required: true, hint: 'One on each line, two to twenty.' };
 const answersIn = ({ options = '' }: Values) => String(options).split('\n').map((line) => line.trim()).filter(Boolean);
 
 export function Polls() {
@@ -54,29 +61,42 @@ export function Polls() {
   );
 }
 
+const DAY: Field = { name: 'day', label: 'Date', type: 'date', hint: 'Shows the team matches of that day. Needed to fill in fixtures.' };
+/** A tick for each running league, whose games the poll then fills in. */
+const fillFields = ({ competitions }: League): Field[] =>
+  competitions.filter(({ isActive }) => isActive === 1).sort(usualOrder)
+    .map((one) => ({ name: `fill-${String(one.id)}`, label: `Fill in the fixtures of ${shortName(one)}`, type: 'check' }));
+const filledIn = (values: Values) => Object.keys(values).filter((name) => name.startsWith('fill-') && values[name] === true).map((name) => Number(name.slice(5)));
+
 export function NewPoll() {
   const navigate = useNavigate();
   const { data, error, retry } = useAnswer<Templates>(askAsEditor, '/edit/templates');
-  const [template, setTemplate] = useState<number | null>(null);
-  if (!data) return <Page title="New poll"><Waiting error={error} retry={retry} /></Page>;
-  const options = data.polls.find(({ id }) => id === template)?.options ?? ['Yes', 'No', 'Maybe'];
+  const league = useLeague();
+  const [start, setStart] = useState('night');
+  if (!data || !league.data) return <Page title="New poll"><Waiting error={error ?? league.error} retry={() => { retry(); league.retry(); }} /></Page>;
+  const isNight = start === 'night';
+  const options = isNight ? CLUB_NIGHT_ANSWERS : data.polls.find(({ id }) => String(id) === start)?.options ?? ['Yes', 'No', 'Maybe'];
+  const leagues = league.data.competitions.filter(({ kind }) => isNight && kind === 'LEAGUE').map(({ id }) => [`fill-${String(id)}`, true]);
   return (
     <Page title="New poll" intro="You cannot change the answers later.">
       <div className="narrow stack">
-        {data.polls.length > 0 && (
-          <div className="filters">
-            <label>Start from <select value={template ?? ''} onChange={(event) => { setTemplate(Number(event.target.value) || null); }}>
-              <option value="">Yes, No, Maybe</option>
-              {data.polls.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
-            </select></label>
-          </div>
-        )}
+        <div className="filters">
+          <label>Start from <select value={start} onChange={(event) => { setStart(event.target.value); }}>
+            <option value="night">Club night</option>
+            <option value="simple">Yes, No, Maybe</option>
+            {data.polls.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+          </select></label>
+        </div>
         <RecordForm
-          key={template} saveLabel="Make the poll"
-          fields={[{ name: 'title', label: 'Question', required: true, most: 200, hint: 'For example: Who can play on Thursday 7 January?' }, ANSWERS]}
-          initial={{ title: '', options: options.join('\n') }}
+          key={start} saveLabel="Make the poll"
+          fields={[DAY, { name: 'title', label: 'Question', most: 200, hint: 'Leave it empty to ask who is coming on that date.' }, ANSWERS, ...fillFields(league.data)]}
+          initial={{ ...valuesOf(fillFields(league.data), Object.fromEntries(leagues)), title: '', day: isNight ? nextThursday(league.data.today) : '', options: options.join('\n') }}
           save={async (values) => {
-            const { id } = await askAsEditor<{ id: number }>('/edit/polls', { method: 'POST', body: { title: values['title'], options: answersIn(values) } });
+            const day = String(values['day']);
+            const competitions = filledIn(values);
+            if (competitions.length > 0 && !day) throw new Error('day: needed to fill in the fixtures');
+            const title = String(values['title']).trim() || (day && questionFor(day));
+            const { id } = await askAsEditor<{ id: number }>('/edit/polls', { method: 'POST', body: { title, day, competitions, options: answersIn(values) } });
             await navigate(`/manage/polls/${String(id)}/`);
           }}
         />
@@ -97,6 +117,9 @@ function OnePoll({ poll, reload }: { poll: Poll; reload: () => void }) {
   const navigate = useNavigate();
   const [error, setError] = useState<string | null>(null);
   const [isCopied, setIsCopied] = useState(false);
+  const league = useLeague().data;
+  const known = new Set(league?.players.filter(({ isActive }) => isActive === 1).map(fullName));
+  const inLeague = new Set(league && poll.competitions.flatMap((id) => participants(league, id).map(fullName)));
   const votes = useAnswer<PollView>(ask, `/vote/${poll.token}`);
   const path = `/edit/polls/${String(poll.id)}`;
   const link = `${location.origin}/vote/#${poll.token}`;
@@ -104,6 +127,7 @@ function OnePoll({ poll, reload }: { poll: Poll; reload: () => void }) {
     setError(null);
     try {
       await work();
+      await leagueSource.refresh(true);
       reload();
       votes.retry();
     } catch (problem) {
@@ -132,7 +156,7 @@ function OnePoll({ poll, reload }: { poll: Poll; reload: () => void }) {
               <h3>{option} <span className="badge">{names.length}</span></h3>
               <ul className="names">
                 {names.map((vote) => (
-                  <li key={vote.id}>{vote.name} <button type="button" className="link small" aria-label={`Remove the vote of ${vote.name}`} onClick={() => { if (confirm(`Remove the vote of ${vote.name}?`)) void run(() => askAsEditor(`${path}/${String(vote.id)}`, { method: 'DELETE' })); }}>Remove</button></li>
+                  <li key={vote.id}>{vote.name} {league && poll.competitions.length > 0 && isYes(option) && !inLeague.has(vote.name) && <span className="badge">{known.has(vote.name) ? 'not in these leagues' : 'not in the player list'}</span>} <button type="button" className="link small" aria-label={`Remove the vote of ${vote.name}`} onClick={() => { if (confirm(`Remove the vote of ${vote.name}?`)) void run(() => askAsEditor(`${path}/${String(vote.id)}`, { method: 'DELETE' })); }}>Remove</button></li>
                 ))}
               </ul>
             </div>
@@ -140,21 +164,24 @@ function OnePoll({ poll, reload }: { poll: Poll; reload: () => void }) {
         })}
       </section>
       <section className="narrow">
-        <h2>Change the question</h2>
-        <RecordForm
-          key={poll.title} fields={[{ name: 'title', label: 'Question', required: true, most: 200 }]} initial={{ title: poll.title }}
-          save={async ({ title }) => {
-            await askAsEditor(path, { method: 'PUT', body: { title } });
+        <h2>Change the poll</h2>
+        {league && <RecordForm
+          key={JSON.stringify([poll.title, poll.day, poll.competitions])} fields={[{ name: 'title', label: 'Question', required: true, most: 200 }, DAY, ...fillFields(league)]}
+          initial={{ ...valuesOf(fillFields(league), Object.fromEntries(poll.competitions.map((id) => [`fill-${String(id)}`, true]))), title: poll.title, day: poll.day ?? '' }}
+          save={async (values) => {
+            await askAsEditor(path, { method: 'PUT', body: { title: values['title'], day: values['day'], competitions: filledIn(values) } });
+            await leagueSource.refresh(true);
             reload();
           }}
           remove={{
             question: `Delete this poll and its ${String(poll.votes)} votes? This cannot be undone.`,
             run: async () => {
               await askAsEditor(path, { method: 'DELETE' });
+              await leagueSource.refresh(true);
               await navigate('/manage/polls/');
             },
           }}
-        />
+        />}
       </section>
     </Page>
   );
